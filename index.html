@@ -4,64 +4,124 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description"
+        content="Typing Master Pro: levels, streaks, daily goals, achievements, 14 modes and detailed analytics.">
+    <meta name="theme-color" content="#0e1018">
     <title>Typing Master Pro</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=3">
 </head>
 
 <body class="dark">
     <div id="app">
         <aside id="side">
-            <div class="logo"><b class="acc">TYPING</b><b>MASTER</b><small>PRO EDITION</small></div>
-            <button class="nav" data-go="dashboard">🏠&nbsp; Dashboard</button>
-            <button class="nav" data-go="practice">⌨&nbsp; Practice</button>
-            <button class="nav" data-go="stats">📈&nbsp; Stats</button>
-            <button class="nav" data-go="settings">⚙&nbsp; Settings</button>
+            <div class="brand">
+                <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0" stop-color="#6c8cff" />
+                            <stop offset="1" stop-color="#a06bff" />
+                        </linearGradient>
+                    </defs>
+                    <rect width="40" height="40" rx="11" fill="url(#lg)" />
+                    <path d="M11 14h18M20 14v13" stroke="#fff" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                </svg>
+                <div><b>Typing<span class="acc">Master</span></b><small>PRO EDITION</small></div>
+            </div>
+            <nav>
+                <button class="nav" data-go="dashboard"><svg viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                    </svg>Dashboard</button>
+                <button class="nav" data-go="practice"><svg viewBox="0 0 24 24">
+                        <rect x="2" y="6" width="20" height="12" rx="2" />
+                        <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+                    </svg>Practice</button>
+                <button class="nav" data-go="ach"><svg viewBox="0 0 24 24">
+                        <circle cx="12" cy="9" r="6" />
+                        <path d="M8.5 14L7 22l5-3 5 3-1.5-8" />
+                    </svg>Achievements</button>
+                <button class="nav" data-go="stats"><svg viewBox="0 0 24 24">
+                        <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+                    </svg>Stats</button>
+                <button class="nav" data-go="settings"><svg viewBox="0 0 24 24">
+                        <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+                        <circle cx="16" cy="6" r="2" />
+                        <circle cx="10" cy="12" r="2" />
+                        <circle cx="18" cy="18" r="2" />
+                    </svg>Settings</button>
+            </nav>
+            <div class="grow"></div>
+            <div id="lvlCard" class="lvl"></div>
             <button id="soundBtn" class="btn tog"></button>
-            <p class="dim sm grow">Tap anything.<br>Everything is touch-sized.</p>
+            <p class="keyhint"><kbd>Tab</kbd> restart &nbsp; <kbd>Esc</kbd> exit</p>
         </aside>
         <main>
             <section id="dashboard" class="page">
                 <div class="head">
                     <div>
-                        <h1>Dashboard</h1>
+                        <h1 id="dashHello">Dashboard</h1>
                         <p id="dashSub" class="dim"></p>
                     </div>
                     <div class="row"><button id="themeBtn" class="btn"></button><button id="quickBtn"
                             class="btn primary"></button></div>
                 </div>
+                <div id="dashHero" class="grid3"></div>
+                <div id="dashTip" class="tip"></div>
                 <div id="dashCards" class="grid4"></div>
-                <div class="panel">
-                    <h3>WPM TREND · last 20 runs</h3><canvas id="dashGraph" height="170"></canvas>
-                </div>
-                <div class="panel">
-                    <h3>ERRORS · most missed keys</h3>
-                    <div id="dashWeak" class="weak"></div>
+                <div class="split">
+                    <div class="panel">
+                        <h3>WPM TREND · last 20 runs</h3><canvas id="dashGraph" height="170"></canvas>
+                    </div>
+                    <div class="panel">
+                        <h3>TROUBLE WORDS · most missed</h3>
+                        <div id="dashWeak"></div>
+                    </div>
                 </div>
                 <div class="panel">
                     <h3>RECENT RUNS</h3>
                     <div id="dashRecent"></div>
                 </div>
             </section>
+
             <section id="practice" class="page">
                 <h1>Practice</h1>
-                <p class="dim">Pick a mode. Tap a card to start.</p>
+                <p class="dim">Choose a mode and start typing. Every misspelled word counts as one mistake.</p>
                 <div class="panel">
                     <div class="row wrap"><span class="dim">Duration</span>
-                        <div id="durChips" class="row"></div>
+                        <div id="durChips" class="row wrap"></div>
                         <span class="grow"></span><button id="punctBtn" class="btn"></button>
                     </div>
                     <div class="row wrap"><span class="dim">Text</span><select class="textSel"></select><span
                             class="dim">Paragraph</span><select class="paraSel"></select></div>
                     <p class="dim sm">Duration applies to timed modes. Zen / Marathon are word counts. Burst is always
-                        10s. Numbers / Caps ignore the punctuation toggle.</p>
+                        10s. Numbers, Caps, Signs and Drill ignore the punctuation toggle; Numbers and Drill ignore the
+                        text choice.</p>
                 </div>
-                <div id="modeGrid" class="grid4"></div>
+                <div id="modeGrid"></div>
             </section>
+
+            <section id="ach" class="page">
+                <h1>Achievements</h1>
+                <p id="achSub" class="dim"></p>
+                <div id="achGrid" class="grid4"></div>
+            </section>
+
             <section id="stats" class="page">
                 <h1>Stats</h1>
                 <div id="statCards" class="grid4"></div>
+                <div class="split">
+                    <div class="panel">
+                        <h3>WPM TREND · last 50 runs</h3><canvas id="statGraph" height="200"></canvas>
+                    </div>
+                    <div class="panel">
+                        <h3>ACCURACY TREND · last 50 runs</h3><canvas id="statAcc" height="200"></canvas>
+                    </div>
+                </div>
                 <div class="panel">
-                    <h3>WPM TREND · last 50 runs</h3><canvas id="statGraph" height="210"></canvas>
+                    <h3>ACTIVITY · last 20 weeks</h3>
+                    <div id="heat" class="heat"></div>
                 </div>
                 <div class="split">
                     <div class="panel">
@@ -69,9 +129,13 @@
                         <div id="bestByMode"></div>
                     </div>
                     <div class="panel">
-                        <h3>WEAK KEYS · last 100 runs</h3>
-                        <div id="weakKeys"></div>
+                        <h3>TROUBLE WORDS · last 100 runs</h3>
+                        <div id="troubleWords"></div>
                     </div>
+                </div>
+                <div class="panel">
+                    <h3>KEYBOARD HEATMAP · where your mistakes start</h3>
+                    <div id="kbHeat" class="kb static"></div>
                 </div>
                 <div class="panel">
                     <div class="row">
@@ -81,6 +145,7 @@
                     <div id="histList"></div>
                 </div>
             </section>
+
             <section id="settings" class="page">
                 <h1>Settings</h1>
                 <div class="panel">
@@ -88,9 +153,14 @@
                     <div id="fontChips" class="row"></div>
                 </div>
                 <div class="panel">
+                    <h3>DAILY GOAL</h3>
+                    <p class="dim sm">Minutes of practice per day. Powers the ring and your streak.</p>
+                    <div id="goalChips" class="row wrap"></div>
+                </div>
+                <div class="panel">
                     <h3>TOUCH KEYBOARD</h3>
-                    <p class="dim sm">Shows an on-screen keyboard while you type.</p><button id="oskBtn"
-                        class="btn"></button>
+                    <p class="dim sm">Shows an on-screen keyboard with finger zones and next-key hints while you type.
+                    </p><button id="oskBtn" class="btn"></button>
                 </div>
                 <div class="panel">
                     <h3>TEXTS</h3>
@@ -108,17 +178,23 @@
                         class="btn danger">🗑&nbsp; Reset all stats</button>
                 </div>
             </section>
+
             <section id="test" class="page">
                 <div class="row wrap">
                     <button id="exitBtn" class="btn">✕&nbsp; Exit</button><span class="grow"></span>
                     <span id="modeTitle" class="dim"></span><span class="grow"></span>
                     <select class="textSel"></select><select class="paraSel"></select>
                     <button id="keysBtn" class="btn tog">⌨&nbsp; Keys</button><button id="stopBtn"
-                        class="btn danger">⏹&nbsp;
-                        Stop</button><button id="restartBtn" class="btn">↻&nbsp; Restart</button>
+                        class="btn danger">⏹&nbsp; Stop</button><button id="restartBtn" class="btn">↻&nbsp;
+                        Restart</button>
                 </div>
                 <div id="textTitle" class="texttitle"></div>
-                <div id="timeLabel" class="time">60</div>
+                <div class="hud">
+                    <div class="tile t-time"><small>TIME</small><b id="timeLabel">60</b></div>
+                    <div class="tile"><small>WPM</small><b id="hudWpm">0</b></div>
+                    <div class="tile"><small>ACCURACY</small><b id="hudAcc">100%</b></div>
+                    <div class="tile"><small>WORD ERRORS</small><b id="hudErr">0</b></div>
+                </div>
                 <div class="bar"><i id="barFill"></i></div>
                 <div id="statsLabel" class="center"></div>
                 <div id="views">
@@ -126,29 +202,44 @@
                     <div id="inputbox" class="inputbox"></div>
                     <div id="wordView" class="wordview"></div>
                 </div>
-                <div id="osk"></div>
+                <div id="osk" class="kb"></div>
             </section>
+
             <section id="results" class="page">
                 <p id="resTitle" class="dim center"></p>
-                <div id="resWpm" class="bigwpm">0.0</div>
-                <p id="resRating" class="gold center"></p>
-                <div id="resBadges" class="row center"></div>
+                <div class="resHero">
+                    <div class="gauge">
+                        <svg viewBox="0 0 120 120">
+                            <circle class="g-bg" r="52" cx="60" cy="60" />
+                            <circle id="gArc" class="g-arc" r="52" cx="60" cy="60" />
+                        </svg>
+                        <div class="gnum"><b id="resWpm">0.0</b><small>WPM</small></div>
+                    </div>
+                    <div class="resInfo">
+                        <p id="resRating" class="gold"></p>
+                        <div id="resBadges" class="row wrap"></div>
+                        <div id="resXp"></div>
+                    </div>
+                </div>
                 <div id="resCards" class="grid3"></div>
                 <div class="panel">
                     <h3>SPEED OVER TIME</h3><canvas id="resGraph" height="170"></canvas>
                 </div>
                 <div class="panel">
-                    <h3>MISTAKES</h3>
+                    <h3>MISSED WORDS · one mistake per word</h3>
                     <div id="resMist" class="mist"></div>
                 </div>
-                <div class="row wrap"><button id="againBtn" class="btn primary">↻&nbsp; Try again</button><button
-                        id="randBtn" class="btn">🎲&nbsp; Random mode</button><button id="homeBtn" class="btn">🏠&nbsp;
-                        Dashboard</button></div>
+                <div class="row wrap">
+                    <button id="againBtn" class="btn primary">↻&nbsp; Try again</button>
+                    <button id="drillBtn" class="btn">🎯&nbsp; Practice missed words</button>
+                    <button id="randBtn" class="btn">🎲&nbsp; Random mode</button>
+                    <button id="homeBtn" class="btn">🏠&nbsp; Dashboard</button>
+                </div>
             </section>
         </main>
     </div>
     <script src="Data/data.js"></script>
-    <script src="script.js"></script>
+    <script src="script.js?v=3"></script>
 </body>
 
 </html>
