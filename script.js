@@ -1,3 +1,4 @@
+'use strict';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DURS = [15, 30, 60, 120, 300, 600], FONTS = { Small: 20, Medium: 24, Large: 30 }, LINE = 50;
@@ -10,6 +11,7 @@ const MODES = [
     { id: 'zen', i: '🧘', t: 'Zen', d: '40 relaxed words, no timer.', v: 'inline', timed: 0, words: 40 },
     { id: 'numbers', i: '🔢', t: 'Numbers', d: 'Digits only. Train that top row.', v: 'inline', cs: 'numbers' },
     { id: 'caps', i: '🔠', t: 'Caps', d: 'Mixed-case words. Forces you to use Shift.', v: 'inline', cs: 'caps' },
+    { id: 'signs', i: '🔣', t: 'Signs', d: 'Your passage blended with symbols: @ # $ % & brackets and more.', v: 'inline', cs: 'signs' },
     { id: 'noback', i: '🚫', t: 'No Backspace', d: 'Every key you press is final.', v: 'inline', nb: 1 },
     { id: 'blind', i: '🙈', t: 'Blind', d: 'Text is visible, your typing is hidden.', v: 'box', blind: 1 },
     { id: 'burst', i: '💥', t: 'Burst', d: '10 seconds flat out. Pure sprint.', v: 'inline', fixed: 10 },
@@ -17,14 +19,41 @@ const MODES = [
 const MODE = {}; MODES.forEach(m => MODE[m.id] = m);
 const FALLBACK = "The quick brown fox jumps over the lazy dog. Practice makes progress, so keep your eyes on the screen and let your fingers find the keys. Speed comes from accuracy, and accuracy comes from slow, steady, relaxed typing every single day. Great typists build rhythm before speed, they read ahead, breathe evenly, and never look down at the keyboard while the words flow across the page. Small habits, repeated daily, turn into skill; patience, not panic, wins the race.";
 let TEXTS = [];
-let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: 0 }, hist: [] };
-try { const x = JSON.parse(localStorage.getItem('tm')); if (x) { S.settings = Object.assign(S.settings, x.settings); S.hist = x.hist || [] } } catch (e) { }
-const st = S.settings; if (typeof st.text !== 'string') st.text = ''; st.para = +st.para || 0;
+let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: '', para: 0 }, hist: [] };
+try {
+    const x = JSON.parse(localStorage.getItem('tm'));
+    if (x && typeof x === 'object') {
+        if (x.settings && typeof x.settings === 'object') Object.assign(S.settings, x.settings);
+        if (Array.isArray(x.hist)) S.hist = x.hist.filter(e => e && typeof e === 'object' && isFinite(e.wpm) && isFinite(e.acc) && typeof e.t === 'string');
+    }
+} catch (e) { }
+const st = S.settings;
+if (typeof st.text !== 'string') st.text = '';
+st.para = +st.para || 0;
+if (!MODE[st.mode]) st.mode = 'focus';
+if (!DURS.includes(st.dur)) st.dur = 60;
+if (!Object.values(FONTS).includes(st.font)) st.font = 24;
 const save = () => { try { localStorage.setItem('tm', JSON.stringify(S)) } catch (e) { } };
 // ---------- sound
 let AC = null;
-function beep(f, d, type = 'sine', v = .08) { if (!st.sound) return; try { AC = AC || new AudioContext(); const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, AC.currentTime); g.gain.exponentialRampToValueAtTime(.0001, AC.currentTime + d); o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + d) } catch (e) { } }
-const snd = { click: () => beep(170 + Math.random() * 40, .04, 'triangle', .1), error: () => beep(130, .12, 'sawtooth', .06), finish: () => { beep(784, .3); setTimeout(() => beep(1046, .4), 110) }, fail: () => { beep(196, .3); setTimeout(() => beep(147, .4), 120) }, win: () => [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => beep(f, .7), i * 90)) };
+function beep(f, d, type = 'sine', v = .08) {
+    if (!st.sound) return;
+    try {
+        AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+        if (AC.state === 'suspended') AC.resume();
+        const o = AC.createOscillator(), g = AC.createGain();
+        o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(v, AC.currentTime); g.gain.exponentialRampToValueAtTime(.0001, AC.currentTime + d);
+        o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + d);
+    } catch (e) { }
+}
+const snd = {
+    click: () => beep(170 + Math.random() * 40, .04, 'triangle', .1),
+    error: () => beep(130, .12, 'sawtooth', .06),
+    finish: () => { beep(784, .3); setTimeout(() => beep(1046, .4), 110) },
+    fail: () => { beep(196, .3); setTimeout(() => beep(147, .4), 120) },
+    win: () => [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => beep(f, .7), i * 90))
+};
 // ---------- words
 const pretty = f => { const x = f.replace(/\.txt$/i, '').replace(/[_-]/g, ' ').trim(); return x ? x[0].toUpperCase() + x.slice(1) : f };
 const curFile = () => st.text ? TEXTS.find(t => t.name === st.text) : null;
@@ -39,22 +68,86 @@ function tokens(punct) {
     return r.length ? r : ['the', 'quick', 'brown', 'fox']
 }
 const rcase = w => [...w].map(c => Math.random() < .42 ? c.toUpperCase() : c.toLowerCase()).join('');
+// ---------- Signs mode: blends symbols into the chosen passage
+const SIGNS = {
+    wrap: [['(', ')'], ['[', ']'], ['{', '}'], ['<', '>'], ['"', '"'], ["'", "'"]],
+    tag: ['@', '#', '~'],
+    tail: ['!', '?', '%', '&', ';', ':'],
+    join: ['+', '/', '&', '_', '=', '-', '|'],
+    solo: ['&', '+', '=', '%', '#', '@', '*', '/', '|', '~', '^', '>', '<']
+};
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const SIGN_NUMS = [
+    () => '$' + rnd(5, 99),
+    () => rnd(5, 99) + '%',
+    () => '#' + rnd(1, 99),
+    () => { const a = rnd(2, 9), b = rnd(2, 9); return a + '+' + b + '=' + (a + b) },
+    () => { const a = rnd(2, 9), b = rnd(2, 9); return a + '*' + b },
+    () => rnd(1, 20) + '/' + rnd(1, 20)
+];
+// Splits a token into its alphanumeric core and any trailing sentence punctuation.
+function splitWord(w) {
+    const m = /^([^A-Za-z0-9]*)(.*?)([^A-Za-z0-9]*)$/.exec(w) || [w, '', w, ''];
+    const tail = (m[3].match(/[.,;:!?]+$/) || [''])[0];
+    return { core: m[2], tail };
+}
+// Returns { words, used }: n tokens, and how many source words were consumed.
+// Rules: roughly half the words stay plain, never more than two decorated in a row,
+// and the same decoration is never used twice in a row.
+function blend(list, n) {
+    const out = []; let i = 0, run = 0, last = '';
+    while (out.length < n) {
+        const w = list[i++ % list.length], { core, tail } = splitWord(w);
+        let kind = 'plain';
+        if (core && run < 2) {
+            const r = Math.random();
+            kind = r < .52 ? 'plain' : r < .64 ? 'wrap' : r < .72 ? 'tag' : r < .79 ? 'tail' : r < .86 ? 'join' : r < .94 ? 'num' : 'solo';
+            if (kind === last && kind !== 'plain') kind = 'plain';
+        }
+        let made = null;
+        if (kind === 'wrap') { const [a, b] = pick(SIGNS.wrap); made = a + core + b + tail }
+        else if (kind === 'tag') made = pick(SIGNS.tag) + core + tail;
+        else if (kind === 'tail' && !tail) made = core + pick(SIGNS.tail);
+        else if (kind === 'join' && !tail) {
+            const v = splitWord(list[i % list.length]).core;
+            if (v && core.length + v.length <= 14) { i++; made = core + pick(SIGNS.join) + v }
+        }
+        if (made !== null) { out.push(made); run++; last = kind }
+        else if (kind === 'num' || kind === 'solo') {
+            out.push(kind === 'num' ? pick(SIGN_NUMS)() : pick(SIGNS.solo));
+            if (out.length < n) out.push(w);
+            run++; last = kind;
+        } else { out.push(w); run = 0; last = 'plain' }
+    }
+    return { words: out.slice(0, n), used: i };
+}
 function getWords(n, cs) {
     if (cs === 'numbers') return Array.from({ length: n }, () => { const k = [1, 2, 2, 3, 3, 4][Math.floor(Math.random() * 6)], v = Math.floor(Math.random() * 10 ** k); return Math.random() < .35 ? String(v).padStart(k, '0') : String(v) });
+    if (cs === 'signs') {
+        let t = tokens(true); const need = n * 2;
+        if (curFile()) {
+            const base = Array.from({ length: need }, (_, i) => t[(tokenPos + i) % t.length]), r = blend(base, n);
+            tokenPos = (tokenPos + r.used) % t.length; return r.words;
+        }
+        while (t.length < need) t = t.concat(t);
+        const p = Math.floor(Math.random() * (t.length - need + 1));
+        return blend(t.slice(p, p + need), n).words;
+    }
     let t = tokens(st.punct), out;
     if (curFile()) { out = []; for (let i = 0; i < n; i++)out.push(t[(tokenPos + i) % t.length]); tokenPos = (tokenPos + n) % t.length }
     else { while (t.length < n) t = t.concat(t); const p = Math.floor(Math.random() * (t.length - n + 1)); out = t.slice(p, p + n) }
     return cs === 'caps' ? out.map(rcase) : out
 }
 // ---------- Data folder loading
-const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k)) || [] } catch (e) { return [] } };
+const lsGet = k => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : [] } catch (e) { return [] } };
 async function loadData() {
     let files = [];
     try {
         let names = null;
         try { const r = await fetch('Data/manifest.json'); if (r.ok) names = await r.json() } catch (e) { }
         if (!names) { try { const r = await fetch('Data/'); if (r.ok) { const h = await r.text(); names = [...h.matchAll(/href="([^"]+\.txt)"/gi)].map(m => decodeURIComponent(m[1].split('/').pop())) } } catch (e) { } }
-        if (names) for (const n of names) { try { const r = await fetch('Data/' + encodeURIComponent(n)); if (r.ok) files.push({ name: n, text: await r.text() }) } catch (e) { } }
+        if (Array.isArray(names)) for (const n of names) { try { const r = await fetch('Data/' + encodeURIComponent(n)); if (r.ok) files.push({ name: n, text: await r.text() }) } catch (e) { } }
     } catch (e) { }
     if (!files.length && Array.isArray(window.DATA_TEXTS)) files = window.DATA_TEXTS.slice();
     if (!files.length) files = lsGet('tm_data');
@@ -123,7 +216,6 @@ class Session {
     lines() { if (this._l && this._n === this.words.length) return this._l; const L = []; let l = [], u = 0; this.words.forEach((w, i) => { if (l.length && u + w.length + 1 > LINE) { L.push(l); l = []; u = 0 } l.push(i); u += w.length + 1 }); L.push(l); this._n = this.words.length; return this._l = L }
 }
 // ---------- rendering helpers
-const sp = (c, t, cls = '') => `<span class="${cls}"${c ? ` style="color:${c}"` : ''}>${esc(t)}</span>`;
 function wordHTML(s, i) {
     const w = s.words[i];
     if (i < s.idx) return `<span class="${s.results()[i] ? 'c-ok' : 'c-bad'}">${esc(w)}</span>`;
@@ -135,7 +227,7 @@ function wordHTML(s, i) {
 const nb = () => '&nbsp;';
 // ---------- state
 let s = null, spec = MODE.focus, modeKey = '', cfgText = '', best = 0, timer = null, hfilter = 'all';
-const page = n => { $$('.page').forEach(p => p.classList.toggle('on', p.id === n)); $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.go === n)); $('#side').style.display = ['test'].includes(n) ? 'none' : '' };
+const page = n => { $$('.page').forEach(p => p.classList.toggle('on', p.id === n)); $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.go === n)); $('#side').style.display = n === 'test' ? 'none' : '' };
 function go(n) { clearInterval(timer); ({ dashboard: refreshDash, practice: refreshPractice, stats: refreshStats, settings: refreshSettings }[n] || (() => { }))(); page(n); window.scrollTo(0, 0) }
 function chips(el, opts, cur, cb) { el.innerHTML = ''; opts.forEach(([l, v]) => { const b = document.createElement('button'); b.className = 'btn' + (v === cur ? ' on' : ''); b.textContent = l; b.onclick = () => { [...el.children].forEach(c => c.classList.remove('on')); b.classList.add('on'); cb(v) }; el.appendChild(b) }) }
 function card(title, icon, val) { return `<div class="card row"><span style="font-size:24px">${icon}</span><div><small>${title}</small><b>${val}</b></div></div>` }
@@ -146,7 +238,7 @@ function graph(cv, vals, h = 170) {
     c.strokeStyle = cs.getPropertyValue('--grid'); c.fillStyle = cs.getPropertyValue('--dim'); c.textAlign = 'right';
     for (let k = 0; k < 5; k++) { const y = T + (B - T) * k / 4; c.beginPath(); c.moveTo(L, y); c.lineTo(R, y); c.stroke(); c.fillText(Math.round(hi * (1 - k / 4)), 40, y + 4) }
     const n = vals.length, pts = vals.map((v, i) => [L + (R - L) * (n > 1 ? i / (n - 1) : .5), B - (B - T) * v / hi]);
-    const acc = cs.getPropertyValue('--acc'), g = c.createLinearGradient(0, T, 0, B); g.addColorStop(0, acc + '88'); g.addColorStop(1, acc + '00');
+    const acc = cs.getPropertyValue('--acc').trim(), g = c.createLinearGradient(0, T, 0, B); g.addColorStop(0, acc + '88'); g.addColorStop(1, acc + '00');
     c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.strokeStyle = acc; c.lineWidth = 2.6; c.stroke();
     c.lineTo(pts[n - 1][0], B); c.lineTo(pts[0][0], B); c.fillStyle = g; c.fill();
     c.fillStyle = cs.getPropertyValue('--gold'); c.beginPath(); c.arc(...pts[n - 1], 5, 0, 7); c.fill()
@@ -155,9 +247,9 @@ const accCol = a => a >= 97 ? 'var(--good)' : a >= 90 ? 'var(--gold)' : 'var(--b
 const stars = w => { const n = [20, 40, 60, 80, 100].filter(t => w >= t).length; return '★'.repeat(n) + '☆'.repeat(5 - n) };
 const rating = w => w < 25 ? 'Warming up' : w < 40 ? 'Average' : w < 60 ? 'Above average' : w < 80 ? 'Fast' : w < 100 ? 'Very fast' : 'Elite';
 const fmt = x => { x = +x; if (x < 60) return Math.round(x) + 's'; return Math.floor(x / 60) + 'm ' + String(Math.floor(x % 60)).padStart(2, '0') + 's' };
-function prettyTime(t) { const d = new Date(t.replace(' ', 'T')), gap = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return (gap === 0 ? 'Today' : gap === 1 ? 'Yesterday' : d.toDateString().slice(4)) + ', ' + t.slice(11) }
+function prettyTime(t) { const d = new Date(t.replace(' ', 'T')); if (isNaN(d)) return t; const gap = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return (gap === 0 ? 'Today' : gap === 1 ? 'Yesterday' : d.toDateString().slice(4)) + ', ' + t.slice(11) }
 function histCard(e, compact) {
-    const m = MODE[e.mid]; return `<div class="hist"><span style="font-size:26px">${m ? m.i : '⌨'}</span><div><b style="font-size:17px">${m ? m.t : 'Run'}</b><br><small class="dim">${e.cfg}${e.text ? ' · ' + esc(pretty(e.text)) : ''} · ${prettyTime(e.t)}</small></div>
+    const m = MODE[e.mid]; return `<div class="hist"><span style="font-size:26px">${m ? m.i : '⌨'}</span><div><b style="font-size:17px">${m ? m.t : 'Run'}</b><br><small class="dim">${esc(e.cfg || '')}${e.text ? ' · ' + esc(pretty(e.text)) : ''} · ${prettyTime(e.t)}</small></div>
  ${e.pb ? '<span class="pill gold">★ PERSONAL BEST</span>' : ''}${e.failed ? '<span class="pill" style="color:var(--bad)">☠ ENDED ON MISTAKE</span>' : ''}
  <span class="dim sm">Acc <b style="color:${accCol(e.acc)}">${e.acc.toFixed(1)}%</b> · Raw ${e.raw} · Errors ${e.errors} · ${fmt(e.secs)}${compact ? '' : ` · Cons ${e.cons == null ? '-' : Math.round(e.cons) + '%'} · Peak ${e.peak} · Keys ${e.keys} · Back ${e.backs}`}</span>
  <div class="wpm">${e.wpm.toFixed(1)}<small class="dim sm"> WPM</small><br><small class="gold sm">${stars(e.wpm)} ${rating(e.wpm)}</small></div></div>`
@@ -182,22 +274,24 @@ function refreshStats() {
     $('#bestByMode').innerHTML = MODES.map(m => bm[m.id] ? bar(m.i + '  ' + m.t, bm[m.id] / top, bm[m.id].toFixed(1) + ' WPM') : bar(m.i + '  ' + m.t, 0, '-')).join('');
     const w = weak(10); $('#weakKeys').innerHTML = w.length ? w.map(([k, v]) => bar(`<b style="font-size:20px;color:var(--bad)">${esc(k)}</b>`, v / w[0][1], '×' + v, 'var(--bad)')).join('') : '<span class="dim">No data yet.</span>';
     chips($('#histChips'), [['All', 'all'], ['★ Bests', 'best'], ['Today', 'today']], hfilter, v => { hfilter = v; refreshStats() });
-    const today = new Date().toISOString().slice(0, 10), r = S.hist.filter(e => hfilter === 'all' || (hfilter === 'best' && e.pb) || (hfilter === 'today' && e.t.startsWith(new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0'))));
+    const today = new Date().toLocaleDateString('sv'), r = S.hist.filter(e => hfilter === 'all' || (hfilter === 'best' && e.pb) || (hfilter === 'today' && e.t.startsWith(today)));
     $('#histList').innerHTML = r.length ? r.slice(-50).reverse().map(e => histCard(e)).join('') : '<span class="dim">' + (S.hist.length ? 'No runs match this filter.' : 'No runs yet.') + '</span>'
 }
 function refreshSettings() { chips($('#fontChips'), Object.entries(FONTS), st.font, v => { st.font = v; save() }); const b = $('#oskBtn'); b.classList.toggle('on', st.osk); b.textContent = 'On-screen keyboard:  ' + (st.osk ? 'ON' : 'OFF'); $('#textsLabel').textContent = TEXTS.length + ' text file(s) loaded' + (TEXTS.length ? '' : '  (using a built-in passage)') }
 // ---------- test
 function applyFont() { const f = st.font + 'px'; $('#textbox').style.fontSize = f; $('#inputbox').style.fontSize = f; $('#wordView').style.fontSize = f }
 function start(id) {
-    fillTexts(); if (id) st.mode = id; spec = MODE[st.mode]; let n, dur, timed = spec.timed !== 0;
+    clearInterval(timer);
+    fillTexts(); if (id && MODE[id]) st.mode = id; spec = MODE[st.mode] || MODE.focus; let n, dur, timed = spec.timed !== 0;
     if (spec.fixed) { n = 100; dur = spec.fixed } else if (spec.words) { n = spec.words; dur = timed ? st.dur : 3600 } else { n = Math.max(100, st.dur * 4); dur = st.dur }
     tokenPos = 0; s = new Session(getWords(n, spec.cs), dur, { sudden: spec.sudden || 0, timed: timed ? 1 : 0, nb: spec.nb || 0 });
-    const variant = spec.cs === 'numbers' ? 'digits' : spec.cs === 'caps' ? 'mixed case' : st.punct ? 'punctuation on' : 'punctuation off';
+    const variant = spec.cs === 'numbers' ? 'digits' : spec.cs === 'caps' ? 'mixed case' : spec.cs === 'signs' ? 'symbols' : st.punct ? 'punctuation on' : 'punctuation off';
     const tt = spec.fixed ? spec.fixed + 's' : timed ? (st.dur < 60 ? st.dur + 's' : st.dur / 60 + 'm') : spec.words + ' words';
     cfgText = tt + ' · ' + variant; modeKey = `${spec.id}|${timed ? dur : 'zen'}|${variant[0]}`; best = Math.max(0, ...S.hist.filter(e => e.key === modeKey).map(e => e.wpm));
-    $('#modeTitle').textContent = `${spec.icon || spec.i}  ${spec.t}   ·   ${cfgText}`; save(); fillTexts(); const num = spec.cs === 'numbers', cf = curFile(); $$('.textSel').forEach(e => e.disabled = num); $$('.paraSel').forEach(e => e.disabled = num || !cf); textUsed = !num && cf ? st.text : ''; $('#textTitle').innerHTML = num ? '' : cf ? `📖 <b>${esc(pretty(cf.name))}</b>${st.para ? ` · Paragraph ${st.para}` : ''}` : '🎲 Random text'; applyFont();
+    $('#modeTitle').textContent = `${spec.i}  ${spec.t}   ·   ${cfgText}`; save(); fillTexts(); const num = spec.cs === 'numbers', cf = curFile(); $$('.textSel').forEach(e => e.disabled = num); $$('.paraSel').forEach(e => e.disabled = num || !cf); textUsed = !num && cf ? st.text : ''; $('#textTitle').innerHTML = num ? '' : cf ? `📖 <b>${esc(pretty(cf.name))}</b>${st.para ? ` · Paragraph ${st.para}` : ''}` : '🎲 Random text'; applyFont();
     $('#textbox').style.display = spec.v === 'word' ? 'none' : ''; $('#inputbox').style.display = (spec.v === 'box' || spec.v === 'guided') ? '' : 'none'; $('#wordView').style.display = spec.v === 'word' ? '' : 'none';
     $('#inputbox').classList.toggle('blind', !!spec.blind); $('#osk').classList.toggle('on', st.osk); $('#keysBtn').classList.toggle('on', st.osk);
+    resetShift();
     page('test'); render(); timer = setInterval(tick, 50)
 }
 function render() {
@@ -240,22 +334,39 @@ function press(k) {
 }
 document.addEventListener('keydown', ev => {
     if (!$('#test').classList.contains('on')) return; if (ev.ctrlKey && ev.key !== 'Backspace' || ev.metaKey || ev.altKey) return;
-    const k = ev.key === 'Backspace' && ev.ctrlKey ? 'CtrlBackspace' : ev.key; if (k === 'Enter' || k.length === 1 || ['Escape', 'Tab', 'Backspace', 'CtrlBackspace'].includes(k)) { ev.preventDefault(); press(k) }
+    const k = ev.key === 'Backspace' && ev.ctrlKey ? 'CtrlBackspace' : ev.key; if (k.length === 1 || ['Escape', 'Tab', 'Backspace', 'CtrlBackspace'].includes(k)) { ev.preventDefault(); press(k) }
 });
-// on-screen keyboard
-const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', ',.\'"-!?:;()']; let shift = false;
+// ---------- on-screen keyboard (letters, digits, punctuation and the symbols used by Signs mode)
+const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', ',.\'"-!?:;()', '@#$%&*+=/_', '[]{}<>~^|']; let shift = false;
+function resetShift() { shift = false; const sh = $('#shiftK'); if (sh) sh.classList.remove('on'); $$('#osk [data-k]').forEach(b => { b.textContent = b.dataset.k }) }
 function buildOsk() {
     const o = $('#osk'); o.innerHTML = ''; ROWS.forEach((r, ri) => {
-        const d = document.createElement('div'); d.className = 'r'; if (ri === 3) { const sh = document.createElement('button'); sh.id = 'shiftK'; sh.textContent = '⇧'; sh.onclick = () => { shift = !shift; sh.classList.toggle('on', shift); $$('#osk [data-k]').forEach(b => { if (/[a-z]/i.test(b.dataset.k)) b.textContent = shift ? b.dataset.k.toUpperCase() : b.dataset.k }) }; d.appendChild(sh) }
-        [...r].forEach(c => { const b = document.createElement('button'); b.textContent = c; b.dataset.k = c; b.onclick = () => { let out = c; if (shift && /[a-z]/.test(c)) { out = c.toUpperCase(); $('#shiftK').click() } press(out) }; d.appendChild(b) });
-        if (ri === 3) { const bk = document.createElement('button'); bk.textContent = '⌫'; bk.onclick = () => press('Backspace'); d.appendChild(bk) } o.appendChild(d)
+        const d = document.createElement('div'); d.className = 'r';
+        if (ri === 3) {
+            const sh = document.createElement('button'); sh.id = 'shiftK'; sh.textContent = '⇧';
+            sh.onclick = () => { shift = !shift; sh.classList.toggle('on', shift); $$('#osk [data-k]').forEach(b => { if (/[a-z]/i.test(b.dataset.k)) b.textContent = shift ? b.dataset.k.toUpperCase() : b.dataset.k }) };
+            d.appendChild(sh)
+        }
+        [...r].forEach(c => {
+            const b = document.createElement('button'); b.textContent = c; b.dataset.k = c;
+            b.onclick = () => { let out = c; if (shift && /[a-z]/.test(c)) { out = c.toUpperCase(); $('#shiftK').click() } press(out) };
+            d.appendChild(b)
+        });
+        if (ri === 3) { const bk = document.createElement('button'); bk.textContent = '⌫'; bk.onclick = () => press('Backspace'); d.appendChild(bk) }
+        o.appendChild(d)
     });
-    const d = document.createElement('div'); d.className = 'r'; const sp = document.createElement('button'); sp.textContent = 'space'; sp.dataset.k = ' '; sp.style.width = '420px'; sp.onclick = () => press(' '); d.appendChild(sp); o.appendChild(d)
+    const d = document.createElement('div'); d.className = 'r'; const spc = document.createElement('button'); spc.textContent = 'space'; spc.dataset.k = ' '; spc.style.width = '420px'; spc.onclick = () => press(' '); d.appendChild(spc); o.appendChild(d)
 }
-function osk() { if (!st.osk || !s) return; const n = s.done() ? '' : s.full[s.typed.length] || ''; $$('#osk button').forEach(b => b.classList.remove('next')); if (!n) return; const t = n.toLowerCase(); const b = $(`#osk [data-k="${CSS.escape(t)}"]`); if (b) b.classList.add('next'); if (/[A-Z]/.test(n)) $('#shiftK').classList.add('next') }
+function osk() {
+    if (!st.osk || !s) return;
+    const n = s.done() ? '' : s.full[s.typed.length] || '';
+    $$('#osk button').forEach(b => b.classList.remove('next'));
+    if (!n) return;
+    const b = $(`#osk [data-k="${CSS.escape(n.toLowerCase())}"]`); if (b) b.classList.add('next');
+    const sh = $('#shiftK'); if (sh && /[A-Z]/.test(n)) sh.classList.add('next')
+}
 // ---------- finish & results
 function finish() {
-
     if (!s || s.end != null) return; clearInterval(timer); s.end = performance.now(); snd[s.failed ? 'fail' : 'finish']();
     const wpm = s.wpm(), cons = s.cons(), pb = wpm > best;
     const e = { t: new Date().toLocaleString('sv').slice(0, 16), key: modeKey, mid: spec.id, cfg: cfgText, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), pb, raw: +s.raw().toFixed(1), cons: cons == null ? null : +cons.toFixed(1), peak: +s.peak().toFixed(1), errors: s.err, keys: s.keys, backs: s.backs, secs: +s.el().toFixed(1), failed: s.failed, text: textUsed, missed: s.missed };
@@ -287,7 +398,7 @@ $('#resetBtn').onclick = () => { if (confirm('Delete all scores and history? Thi
 const readTxt = async fl => { const o = []; for (const f of fl) if (/\.txt$/i.test(f.name)) o.push({ name: f.name, text: await f.text() }); return o };
 $('#fileIn').onchange = async e => {
     const add = await readTxt(e.target.files), cur = lsGet('tm_texts').filter(t => !add.some(a => a.name === t.name));
-    try { localStorage.setItem('tm_texts', JSON.stringify([...cur, ...add])) } catch (x) { } await loadData()
+    try { localStorage.setItem('tm_texts', JSON.stringify([...cur, ...add])) } catch (x) { alert('That file is too large to store in the browser.') } await loadData()
 };
 $('#dirIn').onchange = async e => {
     const d = await readTxt(e.target.files);
