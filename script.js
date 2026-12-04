@@ -62,11 +62,11 @@ const snd = {
 const pretty = f => { const x = f.replace(/\.txt$/i, '').replace(/[_-]/g, ' ').trim(); return x ? x[0].toUpperCase() + x.slice(1) : f };
 const curFile = () => st.text ? TEXTS.find(t => t.name === st.text) : null;
 const paras = f => f.text.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(Boolean);
-let tokenPos = 0, textUsed = '';
+let tokenPos = 0, textUsed = '', lastRand = '', psgName = '', psgPara = 0;
 function tokens(punct) {
     let text = FALLBACK; const f = curFile();
     if (f) { const p = paras(f); if (st.para > 0 && st.para <= p.length) text = p[st.para - 1]; else if (p.length) text = p.join('\n\n') }
-    else if (TEXTS.length) text = TEXTS[Math.floor(Math.random() * TEXTS.length)].text;
+    else if (TEXTS.length) { const r = TEXTS[Math.floor(Math.random() * TEXTS.length)]; text = r.text; lastRand = r.name }
     const t = text.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-').replace(/--/g, ' ').split(/\s+/).filter(Boolean);
     const r = punct ? t.filter(w => /^[A-Za-z0-9.,;:!?'"()\-]+$/.test(w) && w.length <= 16) : t.map(w => w.toLowerCase().replace(/[^a-z]/g, '')).filter(w => w && w.length <= 14);
     return r.length ? r : ['the', 'quick', 'brown', 'fox']
@@ -74,7 +74,7 @@ function tokens(punct) {
 const rcase = w => [...w].map(c => Math.random() < .42 ? c.toUpperCase() : c.toLowerCase()).join('');
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]] } return r };
+const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[r[i], r[j]] = [r[j], r[i]] } return r };
 // ---------- Signs mode: blends symbols into the chosen passage
 const SIGNS = {
     wrap: [['(', ')'], ['[', ']'], ['{', '}'], ['<', '>'], ['"', '"'], ["'", "'"]],
@@ -262,6 +262,16 @@ const ACH = [
     { id: 'str7', i: '🗓️', t: 'Habit formed', d: 'Practise 7 days in a row', f: c => c.streak >= 7 },
     { id: 'hour', i: '⏳', t: 'Time well spent', d: 'Practise for 60 minutes in total', f: c => c.min >= 60 }];
 const achIds = h => { const c = { h, n: h.length, best: Math.max(0, ...h.map(e => e.wpm)), streak: streak(h), min: h.reduce((x, e) => x + (e.secs || 0), 0) / 60 }; return new Set(ACH.filter(a => a.f(c)).map(a => a.id)) };
+// ---------- passages: how many times each passage has been completed
+const passKey = (n, p) => n + '|' + (p || 0);
+const passOf = e => e.psg ? { n: e.psg, p: e.pp || 0 } : e.text ? { n: e.text, p: 0 } : null;
+function passStats() {
+    const m = {};
+    S.hist.forEach(e => { const p = passOf(e); if (!p) return; const k = passKey(p.n, p.p), r = m[k] || (m[k] = { n: p.n, p: p.p, c: 0, best: 0, acc: 0, last: '' }); r.c++; r.best = Math.max(r.best, e.wpm); r.acc += e.acc; r.last = e.t });
+    return m
+}
+const passCount = (n, p) => { const r = passStats()[passKey(n, p)]; return r ? r.c : 0 };
+const passName = (n, p) => pretty(n) + (p ? ' · Paragraph ' + p : '');
 // ---------- state
 let s = null, spec = MODE.focus, modeKey = '', cfgText = '', best = 0, timer = null, hfilter = 'all';
 const page = n => { $$('.page').forEach(p => p.classList.toggle('on', p.id === n)); $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.go === n)); $('#side').style.display = n === 'test' ? 'none' : '' };
@@ -395,6 +405,8 @@ function refreshStats() {
     const bm = {}; S.hist.forEach(e => { if (e.mid) bm[e.mid] = Math.max(bm[e.mid] || 0, e.wpm) }); const top = Math.max(1, ...Object.values(bm));
     $('#bestByMode').innerHTML = MODES.map(m => bm[m.id] ? bar(m.i + '  ' + m.t, bm[m.id] / top, bm[m.id].toFixed(1) + ' WPM') : bar(m.i + '  ' + m.t, 0, '-')).join('');
     $('#troubleWords').innerHTML = wordBars(10);
+    const ps = Object.values(passStats()).sort((a, b) => b.c - a.c || (b.last > a.last ? 1 : -1)), pm = ps.length ? ps[0].c : 1;
+    $('#passages').innerHTML = ps.length ? ps.map(r => `<div class="prow"><div class="pn"><b>${esc(passName(r.n, r.p))}</b><small class="dim">Best ${r.best.toFixed(1)} WPM · Avg acc ${(r.acc / r.c).toFixed(1)}% · Last ${prettyTime(r.last)}</small></div><span class="tr"><i style="width:${r.c / pm * 100}%"></i></span><b class="gold">${r.c}×</b></div>`).join('') : '<span class="dim">No passage runs yet. Finish a run on a text to see it here.</span>';
     kbHeat();
     chips($('#histChips'), [['All', 'all'], ['★ Bests', 'best'], ['Today', 'today']], hfilter, v => { hfilter = v; refreshStats() });
     const today = dayKey(new Date()), r = S.hist.filter(e => hfilter === 'all' || (hfilter === 'best' && e.pb) || (hfilter === 'today' && e.t.startsWith(today)));
@@ -421,6 +433,8 @@ function start(id) {
     $('#textTitle').innerHTML = spec.cs === 'numbers' ? '' : spec.cs === 'drill' ? '🎯 <b>Drill</b> · your most missed words' : cf ? `📖 <b>${esc(pretty(cf.name))}</b>${st.para ? ` · Paragraph ${st.para}` : ''}` : '🎲 Random text'; applyFont();
     $('#textbox').style.display = spec.v === 'word' ? 'none' : ''; $('#inputbox').style.display = (spec.v === 'box' || spec.v === 'guided') ? '' : 'none'; $('#wordView').style.display = spec.v === 'word' ? '' : 'none';
     $('#inputbox').classList.toggle('blind', !!spec.blind); $('#osk').classList.toggle('on', st.osk); $('#keysBtn').classList.toggle('on', st.osk);
+    psgName = noText ? '' : cf ? st.text : (TEXTS.length ? lastRand : 'Default passage'); psgPara = !noText && cf ? st.para : 0;
+    $('#hudDone').textContent = psgName ? passCount(psgName, psgPara) : '—';
     resetShift(); page('test'); render(); timer = setInterval(tick, 50)
 }
 function render() {
@@ -474,7 +488,7 @@ document.addEventListener('keydown', ev => {
 function finish() {
     if (!s || s.end != null) return; clearInterval(timer); s.end = performance.now(); snd[s.failed ? 'fail' : 'finish']();
     const wpm = s.wpm(), cons = s.cons(), pb = wpm > best, cw = s.idx - s.err;
-    const e = { t: new Date().toLocaleString('sv').slice(0, 16), key: modeKey, mid: spec.id, cfg: cfgText, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), pb, raw: +s.raw().toFixed(1), cons: cons == null ? null : +cons.toFixed(1), peak: +s.peak().toFixed(1), errors: s.err, cw, words: s.idx, keys: s.keys, backs: s.backs, secs: +s.el().toFixed(1), failed: s.failed, text: textUsed, missed: missKeys(s.wrong), mw: missWords(s.wrong) };
+    const e = { t: new Date().toLocaleString('sv').slice(0, 16), key: modeKey, mid: spec.id, cfg: cfgText, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), pb, raw: +s.raw().toFixed(1), cons: cons == null ? null : +cons.toFixed(1), peak: +s.peak().toFixed(1), errors: s.err, cw, words: s.idx, keys: s.keys, backs: s.backs, secs: +s.el().toFixed(1), failed: s.failed, text: textUsed, psg: psgName, pp: psgPara, missed: missKeys(s.wrong), mw: missWords(s.wrong) };
     const idsBefore = achIds(S.hist), xp0 = xpTotal(S.hist), L0 = levelInfo(xp0).l;
     S.hist.push(e);
     if (S.hist.length > 500) { const cut = S.hist.slice(0, S.hist.length - 500); S.xpBase += cut.reduce((x, r) => x + xpOf(r), 0); S.hist = S.hist.slice(-500) }
@@ -482,7 +496,7 @@ function finish() {
     const idsAfter = achIds(S.hist), fresh = ACH.filter(a => idsAfter.has(a.id) && !idsBefore.has(a.id)), xp1 = xpTotal(S.hist), L = levelInfo(xp1);
     $('#resTitle').textContent = `${spec.i}  ${spec.t}   ·   ${cfgText}` + (textUsed ? `   ·   📖 ${pretty(textUsed)}` : ''); $('#resRating').textContent = stars(wpm) + '   ' + rating(wpm);
     $('#resCards').innerHTML = card('Word accuracy', '🎯', e.acc + '%') + card('Word errors', '💥', `${s.err} <small style="display:inline">of ${s.idx}</small>`) + card('Raw WPM', '⚡', e.raw) + card('Consistency', '🧘', cons == null ? '-' : Math.round(cons) + '%') + card('Peak WPM', '🚀', e.peak) + card('Time', '⏱', fmt(e.secs));
-    $('#resBadges').innerHTML = (pb ? '<span class="pill gold">★ NEW PERSONAL BEST</span>' : '') + (s.failed ? '<span class="pill" style="color:var(--bad)">☠ ENDED ON MISTAKE</span>' : '') + (!s.err && s.idx >= 10 ? '<span class="pill" style="color:var(--good)">✨ FLAWLESS</span>' : '');
+    $('#resBadges').innerHTML = (pb ? '<span class="pill gold">★ NEW PERSONAL BEST</span>' : '') + (s.failed ? '<span class="pill" style="color:var(--bad)">☠ ENDED ON MISTAKE</span>' : '') + (!s.err && s.idx >= 10 ? '<span class="pill" style="color:var(--good)">✨ FLAWLESS</span>' : '') + (psgName ? `<span class="pill" style="color:var(--acc)">📖 PASSAGE DONE ${passCount(psgName, psgPara)}×</span>` : '');
     $('#resXp').innerHTML = `<div class="xp"><b class="gold">+${xp1 - xp0} XP</b> · Level ${L.l} ${L.t}${L.l > L0 ? ' · <b class="gold">LEVEL UP! 🎉</b>' : ''}<div class="xbar"><i style="width:${(L.p * 100).toFixed(0)}%"></i></div></div>` + (fresh.length ? '<div class="row wrap">' + fresh.map(a => `<span class="pill gold">${a.i} ${esc(a.t)}</span>`).join('') + '</div>' : '');
     const mist = Object.entries(s.wrong).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     $('#resMist').innerHTML = mist.length ? mist.slice(0, 80).map(m => `<span><em>${m.t.toFixed(1)}s</em> &nbsp;<b class="c-ok">${esc(m.e)}</b> <span class="arrow dim">→</span> <b style="color:var(--bad)">${esc(m.g)}</b></span>`).join('') : '<span class="c-ok">No mistakes — clean run ✓</span>';
