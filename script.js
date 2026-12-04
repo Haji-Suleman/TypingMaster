@@ -21,7 +21,7 @@ const MODES = [
 const MODE = {}; MODES.forEach(m => MODE[m.id] = m);
 const FALLBACK = "The quick brown fox jumps over the lazy dog. Practice makes progress, so keep your eyes on the screen and let your fingers find the keys. Speed comes from accuracy, and accuracy comes from slow, steady, relaxed typing every single day. Great typists build rhythm before speed, they read ahead, breathe evenly, and never look down at the keyboard while the words flow across the page. Small habits, repeated daily, turn into skill; patience, not panic, wins the race.";
 let TEXTS = [];
-let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: '', para: 0, goal: 10 }, hist: [], xpBase: 0 };
+let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: '', para: 0, goal: 10, name: '' }, hist: [], xpBase: 0 };
 try {
     const x = JSON.parse(localStorage.getItem('tm'));
     if (x && typeof x === 'object') {
@@ -32,6 +32,7 @@ try {
 } catch (e) { }
 const st = S.settings;
 if (typeof st.text !== 'string') st.text = '';
+if (typeof st.name !== 'string') st.name = '';
 st.para = +st.para || 0;
 if (!MODE[st.mode]) st.mode = 'focus';
 if (!DURS.includes(st.dur)) st.dur = 60;
@@ -75,7 +76,7 @@ const rcase = w => [...w].map(c => Math.random() < .42 ? c.toUpperCase() : c.toL
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const shuffle = a => { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[r[i], r[j]] = [r[j], r[i]] } return r };
-// ---------- Signs mode: blends symbols into the chosen passage
+// ---------- Signs mode
 const SIGNS = {
     wrap: [['(', ')'], ['[', ']'], ['{', '}'], ['<', '>'], ['"', '"'], ["'", "'"]],
     tag: ['@', '#', '~'],
@@ -120,7 +121,6 @@ function blend(list, n) {
     }
     return { words: out.slice(0, n), used: i };
 }
-// words the user misses most (word-level errors, last 100 runs)
 function weakWords(last = 100) { const t = {}; S.hist.slice(-last).forEach(e => Object.entries(e.mw || {}).forEach(([k, v]) => t[k] = (t[k] || 0) + v)); return Object.entries(t).sort((a, b) => b[1] - a[1]) }
 function getWords(n, cs) {
     if (cs === 'numbers') return Array.from({ length: n }, () => { const k = [1, 2, 2, 3, 3, 4][Math.floor(Math.random() * 6)], v = Math.floor(Math.random() * 10 ** k); return Math.random() < .35 ? String(v).padStart(k, '0') : String(v) });
@@ -169,7 +169,7 @@ function fillTexts() {
     $$('.textSel').forEach(e => { e.innerHTML = opts; e.value = st.text });
     $$('.paraSel').forEach(e => { e.innerHTML = po; e.value = st.para; e.disabled = !f })
 }
-// ---------- session: errors are counted per WORD, never per key
+// ---------- session
 class Session {
     constructor(words, dur, o) {
         this.words = words; this.dur = dur; Object.assign(this, { sudden: 0, timed: 1, nb: 0 }, o);
@@ -204,7 +204,7 @@ class Session {
         this.keys++;
         if (this.cur.length >= w.length + MAX_EXTRA) return;
         this.cur += k;
-        if (this.idx === this.words.length - 1 && this.cur === w) this.commit();     // last word typed correctly ends the run
+        if (this.idx === this.words.length - 1 && this.cur === w) this.commit();
     }
     back() {
         if (this.nb) return false;
@@ -214,7 +214,6 @@ class Session {
     }
     lines() { if (this._l && this._n === this.words.length) return this._l; const L = []; let l = [], u = 0; this.words.forEach((w, i) => { if (l.length && u + w.length + 1 > LINE) { L.push(l); l = []; u = 0 } l.push(i); u += w.length + 1 }); L.push(l); this._n = this.words.length; return this._l = L }
 }
-// per-run summaries of word mistakes
 function missKeys(wrong) { const m = {}; Object.values(wrong).forEach(({ e, g }) => { let p = 0; while (p < e.length && p < g.length && e[p] === g[p]) p++; const c = e[p]; if (c) { const n = c === ' ' ? 'space' : c.toLowerCase(); m[n] = (m[n] || 0) + 1 } }); return m }
 function missWords(wrong) { const m = {}; Object.values(wrong).forEach(({ e }) => { const w = e.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '') || e; m[w] = (m[w] || 0) + 1 }); return m }
 // ---------- rendering helpers
@@ -227,7 +226,7 @@ function wordHTML(s, i) {
     for (const c of t.slice(w.length)) o += `<span class="l-bad">${esc(c)}</span>`; return o
 }
 const nb = () => '&nbsp;';
-// ---------- progression: XP, levels, streaks, achievements
+// ---------- progression
 const TITLES = ['Rookie', 'Apprentice', 'Typist', 'Skilled', 'Expert', 'Master', 'Grandmaster'];
 const dayKey = d => d.toLocaleDateString('sv');
 const xpOf = e => Math.round((e.cw ?? Math.round(e.wpm * (e.secs || 0) / 60)) * 5 * (e.acc >= 95 ? 1.2 : 1));
@@ -262,7 +261,7 @@ const ACH = [
     { id: 'str7', i: '🗓️', t: 'Habit formed', d: 'Practise 7 days in a row', f: c => c.streak >= 7 },
     { id: 'hour', i: '⏳', t: 'Time well spent', d: 'Practise for 60 minutes in total', f: c => c.min >= 60 }];
 const achIds = h => { const c = { h, n: h.length, best: Math.max(0, ...h.map(e => e.wpm)), streak: streak(h), min: h.reduce((x, e) => x + (e.secs || 0), 0) / 60 }; return new Set(ACH.filter(a => a.f(c)).map(a => a.id)) };
-// ---------- passages: how many times each passage has been completed
+// ---------- passages
 const passKey = (n, p) => n + '|' + (p || 0);
 const passOf = e => e.psg ? { n: e.psg, p: e.pp || 0 } : e.text ? { n: e.text, p: 0 } : null;
 function passStats() {
@@ -275,7 +274,21 @@ const passName = (n, p) => pretty(n) + (p ? ' · Paragraph ' + p : '');
 // ---------- state
 let s = null, spec = MODE.focus, modeKey = '', cfgText = '', best = 0, timer = null, hfilter = 'all';
 const page = n => { $$('.page').forEach(p => p.classList.toggle('on', p.id === n)); $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.go === n)); $('#side').style.display = n === 'test' ? 'none' : '' };
-function go(n) { clearInterval(timer); ({ dashboard: refreshDash, practice: refreshPractice, ach: refreshAch, stats: refreshStats, settings: refreshSettings }[n] || (() => { }))(); refreshSide(); page(n); window.scrollTo(0, 0) }
+
+// --- UPDATED: Added board routing to go()
+function go(n) {
+    clearInterval(timer);
+    ({
+        dashboard: refreshDash,
+        practice: refreshPractice,
+        ach: refreshAch,
+        stats: refreshStats,
+        settings: refreshSettings,
+        board: refreshBoard
+    }[n] || (() => { }))();
+    refreshSide(); page(n); window.scrollTo(0, 0)
+}
+
 function chips(el, opts, cur, cb) { el.innerHTML = ''; opts.forEach(([l, v]) => { const b = document.createElement('button'); b.className = 'btn' + (v === cur ? ' on' : ''); b.textContent = l; b.onclick = () => { [...el.children].forEach(c => c.classList.remove('on')); b.classList.add('on'); cb(v) }; el.appendChild(b) }) }
 function card(title, icon, val) { return `<div class="card row"><span style="font-size:24px">${icon}</span><div><small>${title}</small><b>${val}</b></div></div>` }
 function graph(cv, vals, h = 170, o = {}) {
@@ -318,7 +331,7 @@ function heatmap(el, weeks) {
     }
     el.innerHTML = h
 }
-// ---------- keyboard (finger zones, next-key hints, touch typing)
+// ---------- keyboard
 const SH = { '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0', '_': '-', '+': '=', '{': '[', '}': ']', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/', '~': '`', '|': '\\' };
 const SHI = {}; Object.entries(SH).forEach(([a, b]) => SHI[b] = a);
 const FING = ['`1qaz', '2wsx', '3edc', '4rfv5tgb', '6yhn7ujm', '8ik,', '9ol.', "0p;/-=[]'\\"];
@@ -372,7 +385,7 @@ function refreshSide() {
 }
 function refreshDash() {
     const m = MODE[st.mode], sm = summary(), h = new Date().getHours();
-    $('#dashHello').textContent = (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + ' 👋';
+    $('#dashHello').textContent = (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (st.name ? `, ${st.name}` : '') + ' 👋';
     $('#quickBtn').textContent = `▶   Quick start  ·  ${m.i} ${m.t}`; $('#themeBtn').textContent = st.dark ? '🌙 Dark Theme' : '☀️ Light Theme';
     $('#dashSub').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
     const mins = todayMin(), L = levelInfo(), str = streak(S.hist), done = mins >= st.goal;
@@ -397,6 +410,39 @@ function refreshAch() {
     const ids = achIds(S.hist); $('#achSub').textContent = `${ids.size} of ${ACH.length} unlocked`;
     $('#achGrid').innerHTML = ACH.map(a => `<div class="ach ${ids.has(a.id) ? 'on' : ''}"><span class="ai">${a.i}</span><b>${a.t}</b><small>${a.d}</small></div>`).join('')
 }
+
+// --- NEW: Fetch and render leaderboard
+async function refreshBoard() {
+    const el = $('#lbList');
+    el.innerHTML = '<p class="dim center" style="padding:40px;">Loading leaderboard...</p>';
+
+    try {
+        const r = await fetch('http://localhost:3000/api/leaderboard');
+        if (!r.ok) throw new Error('Server error');
+        const data = await r.json();
+
+        if (!data.length) {
+            el.innerHTML = '<p class="dim center" style="padding:40px;">No runs recorded yet. Be the first!</p>';
+            return;
+        }
+
+        el.innerHTML = data.slice(0, 50).map((p, i) => `
+            <div class="lb-row ${p.name === st.name ? 'me' : ''}">
+                <div class="lb-rank">${i + 1}</div>
+                <div class="lb-name">${esc(p.name)} ${p.name === st.name ? '<span class="pill gold" style="font-size:10px; margin-left:8px;">YOU</span>' : ''}</div>
+                <div class="lb-stats">
+                    <div><small class="dim">Best</small><br><b>${p.bestWpm} WPM</b></div>
+                    <div><small class="dim">Avg Acc</small><br><b>${p.avgAcc}%</b></div>
+                    <div><small class="dim">Runs</small><br><b>${p.runs}</b></div>
+                </div>
+                <div class="lb-xp">${p.xp}<br><small>XP</small></div>
+            </div>
+        `).join('');
+    } catch (e) {
+        el.innerHTML = '<p class="dim center" style="padding:40px;">Could not connect to the server. Make sure <code>node server.js</code> is running.</p>';
+    }
+}
+
 function refreshStats() {
     const sm = summary(); $('#statCards').innerHTML = card('Best WPM', '🏆', sm.best.toFixed(1)) + card('Avg WPM (last 10)', '⚡', sm.avgW.toFixed(1)) + card('Avg accuracy', '🎯', sm.avgA.toFixed(1) + '%') + card('Tests', '🧪', sm.tests) + card('Total time', '⏱', sm.min.toFixed(1) + ' min') + card('Keystrokes', '⌨', sm.keys.toLocaleString()) + card('Word errors', '💥', sm.errs.toLocaleString()) + card('Best accuracy', '✨', sm.bestA.toFixed(1) + '%');
     page('stats'); graph($('#statGraph'), S.hist.slice(-50).map(e => e.wpm), 200);
@@ -494,10 +540,23 @@ function finish() {
     if (S.hist.length > 500) { const cut = S.hist.slice(0, S.hist.length - 500); S.xpBase += cut.reduce((x, r) => x + xpOf(r), 0); S.hist = S.hist.slice(-500) }
     save(); if (pb) setTimeout(snd.win, 300);
     const idsAfter = achIds(S.hist), fresh = ACH.filter(a => idsAfter.has(a.id) && !idsBefore.has(a.id)), xp1 = xpTotal(S.hist), L = levelInfo(xp1);
+
+    // --- NEW: Submit to server
+    const runXp = xp1 - xp0;
+    if (st.name && runXp > 0) {
+        fetch('http://localhost:3000/api/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                player: st.name, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), xp: runXp, mode: spec.id
+            })
+        }).catch(() => { });
+    }
+
     $('#resTitle').textContent = `${spec.i}  ${spec.t}   ·   ${cfgText}` + (textUsed ? `   ·   📖 ${pretty(textUsed)}` : ''); $('#resRating').textContent = stars(wpm) + '   ' + rating(wpm);
     $('#resCards').innerHTML = card('Word accuracy', '🎯', e.acc + '%') + card('Word errors', '💥', `${s.err} <small style="display:inline">of ${s.idx}</small>`) + card('Raw WPM', '⚡', e.raw) + card('Consistency', '🧘', cons == null ? '-' : Math.round(cons) + '%') + card('Peak WPM', '🚀', e.peak) + card('Time', '⏱', fmt(e.secs));
     $('#resBadges').innerHTML = (pb ? '<span class="pill gold">★ NEW PERSONAL BEST</span>' : '') + (s.failed ? '<span class="pill" style="color:var(--bad)">☠ ENDED ON MISTAKE</span>' : '') + (!s.err && s.idx >= 10 ? '<span class="pill" style="color:var(--good)">✨ FLAWLESS</span>' : '') + (psgName ? `<span class="pill" style="color:var(--acc)">📖 PASSAGE DONE ${passCount(psgName, psgPara)}×</span>` : '');
-    $('#resXp').innerHTML = `<div class="xp"><b class="gold">+${xp1 - xp0} XP</b> · Level ${L.l} ${L.t}${L.l > L0 ? ' · <b class="gold">LEVEL UP! 🎉</b>' : ''}<div class="xbar"><i style="width:${(L.p * 100).toFixed(0)}%"></i></div></div>` + (fresh.length ? '<div class="row wrap">' + fresh.map(a => `<span class="pill gold">${a.i} ${esc(a.t)}</span>`).join('') + '</div>' : '');
+    $('#resXp').innerHTML = `<div class="xp"><b class="gold">+${runXp} XP</b> · Level ${L.l} ${L.t}${L.l > L0 ? ' · <b class="gold">LEVEL UP! 🎉</b>' : ''}<div class="xbar"><i style="width:${(L.p * 100).toFixed(0)}%"></i></div></div>` + (fresh.length ? '<div class="row wrap">' + fresh.map(a => `<span class="pill gold">${a.i} ${esc(a.t)}</span>`).join('') + '</div>' : '');
     const mist = Object.entries(s.wrong).sort((a, b) => a[0] - b[0]).map(x => x[1]);
     $('#resMist').innerHTML = mist.length ? mist.slice(0, 80).map(m => `<span><em>${m.t.toFixed(1)}s</em> &nbsp;<b class="c-ok">${esc(m.e)}</b> <span class="arrow dim">→</span> <b style="color:var(--bad)">${esc(m.g)}</b></span>`).join('') : '<span class="c-ok">No mistakes — clean run ✓</span>';
     $('#drillBtn').style.display = mist.length ? '' : 'none';
@@ -532,4 +591,26 @@ $('#dirIn').onchange = async e => {
     const d = await readTxt(e.target.files);
     try { localStorage.setItem('tm_data', JSON.stringify(d)) } catch (x) { alert('Data folder is too large to store in the browser.') } await loadData()
 };
-theme(); sndBtn(); buildKb($('#osk'), true); fillTexts(); go('dashboard'); loadData();
+
+// --- NEW: Onboarding logic
+function checkName() {
+    if (!st.name) {
+        $('#nameModal').style.display = 'grid';
+    } else {
+        $('#nameModal').style.display = 'none';
+    }
+}
+$('#saveNameBtn').onclick = () => {
+    const n = $('#startName').value.trim();
+    if (n.length > 0) {
+        st.name = n;
+        save();
+        checkName();
+        refreshDash(); // Update greeting
+        if ($('#board').classList.contains('on')) refreshBoard(); // Refresh board if currently viewing
+    }
+};
+$('#startName').onkeydown = e => { if (e.key === 'Enter') $('#saveNameBtn').click(); };
+
+// Init
+theme(); sndBtn(); buildKb($('#osk'), true); fillTexts(); go('dashboard'); loadData(); checkName();
