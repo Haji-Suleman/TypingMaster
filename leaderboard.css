@@ -1,0 +1,630 @@
+/* ===================== LEADERBOARD v2 (orange theme) ===================== */
+
+/* ---- tags (shared by leaderboard, podium, dashboard) ---- */
+.tag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .6px;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.tag.you {
+    color: #2a1503;
+    background: linear-gradient(135deg, #ffd166, #ff9d2e);
+}
+
+.tag.builder {
+    color: #fff;
+    background: linear-gradient(135deg, #ff7a18, #c2410c);
+    box-shadow: 0 0 14px rgba(255, 122, 24, .55);
+    animation: lbxGlow 2.4s ease-in-out infinite;
+}
+
+.tag.crown {
+    color: #2a1503;
+}
+
+.tag.crown.c1 {
+    background: linear-gradient(135deg, #fff0b3, #ffc247 60%, #ff9d2e);
+    box-shadow: 0 0 14px rgba(255, 194, 71, .6);
+}
+
+.tag.crown.c2 {
+    background: linear-gradient(135deg, #f1f3f6, #b9c0cc);
+}
+
+.tag.crown.c3 {
+    background: linear-gradient(135deg, #ffd2a8, #cd7f32);
+}
+
+@keyframes lbxGlow {
+
+    0%,
+    100% {
+        box-shadow: 0 0 8px rgba(255, 122, 24, .4);
+    }
+
+    50% {
+        box-shadow: 0 0 20px rgba(255, 150, 40, .85);
+    }
+}
+
+/* ---- summary strip ---- */
+.lbx-sum {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 0 0 16px;
+}
+
+.lbx-sum>div {
+    padding: 14px 16px;
+    text-align: center;
+    border-radius: 14px;
+    background: rgba(255, 150, 40, .07);
+    border: 1px solid rgba(255, 160, 50, .22);
+}
+
+.lbx-sum b {
+    display: block;
+    font-size: 26px;
+    color: #ff9d2e;
+}
+
+.lbx-sum small {
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    opacity: .7;
+}
+
+/* ---- your standing ---- */
+.lbx-you {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    margin: 0 0 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(255, 170, 50, .22), rgba(255, 90, 20, .12));
+    border: 1px solid rgba(255, 160, 50, .45);
+    box-shadow: 0 0 30px rgba(255, 130, 20, .15);
+}
+
+.lbx-yr {
+    min-width: 64px;
+    font-size: 34px;
+    font-weight: 900;
+    text-align: center;
+    background: linear-gradient(180deg, #ffe08a, #ff8a1f);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.lbx-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 18px;
+}
+
+/* ---- podium ---- */
+.lbx-podium {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr 1fr;
+    gap: 12px;
+    align-items: end;
+    margin: 6px 0 20px;
+}
+
+.lbx-pod {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 18px 10px 16px;
+    text-align: center;
+    border-radius: 18px;
+    background: rgba(255, 150, 40, .06);
+    border: 1px solid rgba(255, 160, 50, .2);
+}
+
+.lbx-pod.p1 {
+    padding-bottom: 28px;
+    background: linear-gradient(180deg, rgba(255, 194, 71, .22), rgba(255, 120, 20, .08));
+    border-color: rgba(255, 194, 71, .65);
+    box-shadow: 0 0 40px rgba(255, 170, 50, .28);
+}
+
+.lbx-pod.p2 {
+    border-color: rgba(200, 208, 220, .45);
+}
+
+.lbx-pod.p3 {
+    border-color: rgba(205, 127, 50, .5);
+}
+
+.lbx-pod.me {
+    outline: 2px solid #ff9d2e;
+    outline-offset: 2px;
+}
+
+.lbx-medal {
+    font-size: 34px;
+    line-height: 1;
+}
+
+.lbx-pod.p1 .lbx-medal {
+    font-size: 44px;
+    animation: lbxFloat 2.6s ease-in-out infinite;
+}
+
+@keyframes lbxFloat {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-5px);
+    }
+}
+
+.lbx-pname {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 17px;
+}
+
+.lbx-tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+}
+
+.lbx-tags .tag {
+    margin-left: 0;
+}
+
+.lbx-pval {
+    font-size: 22px;
+    font-weight: 900;
+    color: #ff9d2e;
+}
+
+/* ---- avatar ---- */
+.lbx-av {
+    flex: none;
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-weight: 900;
+    font-size: 18px;
+    color: #2a1503;
+    background: linear-gradient(135deg, #ffd166, #ff8a1f);
+}
+
+.lbx-av.big {
+    width: 58px;
+    height: 58px;
+    font-size: 26px;
+    box-shadow: 0 0 22px rgba(255, 140, 30, .45);
+}
+
+/* ---- rows (rank 4+) ---- */
+.lbx-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lbx-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: rgba(255, 150, 40, .05);
+    border: 1px solid rgba(255, 160, 50, .14);
+    transition: transform .15s, border-color .15s, background .15s;
+}
+
+.lbx-row:hover {
+    transform: translateX(3px);
+    border-color: rgba(255, 160, 50, .5);
+    background: rgba(255, 150, 40, .1);
+}
+
+.lbx-row.me {
+    background: linear-gradient(90deg, rgba(255, 170, 50, .22), rgba(255, 150, 40, .06));
+    border-color: #ff9d2e;
+}
+
+.lbx-rank {
+    flex: none;
+    width: 34px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 900;
+    color: #ff9d2e;
+}
+
+.lbx-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.lbx-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.lbx-bar {
+    height: 5px;
+    margin-top: 6px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, .08);
+    overflow: hidden;
+}
+
+.lbx-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #ff6b1a, #ffc247);
+}
+
+.lbx-stats {
+    display: flex;
+    gap: 18px;
+    text-align: center;
+}
+
+.lbx-stats small {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    opacity: .6;
+}
+
+.lbx-stats b {
+    font-size: 15px;
+}
+
+.lbx-val {
+    flex: none;
+    min-width: 92px;
+    text-align: right;
+    font-size: 18px;
+    font-weight: 900;
+    color: #ff9d2e;
+}
+
+/* ---- dashboard rank card ---- */
+.lbx-dash {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 24px;
+    align-items: center;
+}
+
+.lbx-dyou {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.lbx-dtop {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.lbx-mini {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: rgba(255, 150, 40, .06);
+    border: 1px solid rgba(255, 160, 50, .14);
+}
+
+.lbx-mini.me {
+    border-color: #ff9d2e;
+    background: rgba(255, 150, 40, .16);
+}
+
+.lbx-mini b {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lbx-mini em {
+    font-style: normal;
+    font-weight: 800;
+    color: #ff9d2e;
+}
+
+.lbx-mini .tag {
+    margin-left: 0;
+}
+
+/* ---- small screens ---- */
+@media (max-width: 760px) {
+    .lbx-stats {
+        display: none;
+    }
+
+    .lbx-val {
+        min-width: 0;
+        font-size: 16px;
+    }
+
+    .lbx-podium {
+        grid-template-columns: 1fr;
+    }
+
+    .lbx-pod.p1 {
+        order: -1;
+    }
+
+    .lbx-dash {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .tag.builder,
+    .lbx-pod.p1 .lbx-medal {
+        animation: none;
+    }
+
+    .lbx-row {
+        transition: none;
+    }
+}
+
+
+/* ===================== CHAMPION (#1) - always animating ===================== */
+@property --lbx-a {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+
+.lbx-podium {
+    padding-top: 34px;
+}
+
+.lbx-pod.p1 {
+    position: relative;
+    overflow: visible;
+    animation: lbxPulse 2.6s ease-in-out infinite;
+}
+
+@keyframes lbxPulse {
+
+    0%,
+    100% {
+        box-shadow: 0 0 30px rgba(255, 170, 50, .25), 0 0 0 rgba(255, 194, 71, 0);
+    }
+
+    50% {
+        box-shadow: 0 0 70px rgba(255, 170, 50, .6), 0 0 22px rgba(255, 194, 71, .5);
+    }
+}
+
+/* spinning gold ring */
+.lbx-pod.p1::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 21px;
+    padding: 3px;
+    pointer-events: none;
+    background: conic-gradient(from var(--lbx-a), #fff0b3, #ffc247, #ff6b1a, #ffc247, #fff0b3);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: lbxSpin 3s linear infinite;
+    filter: drop-shadow(0 0 8px rgba(255, 170, 50, .8));
+}
+
+@keyframes lbxSpin {
+    to {
+        --lbx-a: 360deg;
+    }
+}
+
+/* light sheen sweeping across the card */
+.lbx-pod.p1::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .28) 50%, transparent 65%);
+    background-size: 250% 100%;
+    background-position: 150% 0;
+    animation: lbxSheen 3.4s ease-in-out infinite;
+}
+
+@keyframes lbxSheen {
+    0% {
+        background-position: 150% 0;
+    }
+
+    60%,
+    100% {
+        background-position: -50% 0;
+    }
+}
+
+/* floating crown */
+.lbx-crown {
+    position: absolute;
+    top: -34px;
+    left: 50%;
+    font-size: 42px;
+    line-height: 1;
+    pointer-events: none;
+    filter: drop-shadow(0 0 12px rgba(255, 194, 71, .95));
+    animation: lbxCrown 2.4s ease-in-out infinite;
+}
+
+@keyframes lbxCrown {
+
+    0%,
+    100% {
+        transform: translateX(-50%) translateY(0) rotate(-6deg);
+    }
+
+    50% {
+        transform: translateX(-50%) translateY(-7px) rotate(6deg);
+    }
+}
+
+/* twinkling sparkles */
+.lbx-pod .sp {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: #fff6c9;
+    box-shadow: 0 0 10px 3px rgba(255, 200, 80, .9);
+    animation: lbxTwinkle 1.8s ease-in-out infinite;
+}
+
+.lbx-pod .s1 {
+    top: 18%;
+    left: 9%;
+}
+
+.lbx-pod .s2 {
+    top: 42%;
+    right: 8%;
+    animation-delay: .6s;
+}
+
+.lbx-pod .s3 {
+    bottom: 20%;
+    left: 15%;
+    animation-delay: 1.2s;
+}
+
+@keyframes lbxTwinkle {
+
+    0%,
+    100% {
+        opacity: 0;
+        transform: scale(.3);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.2);
+    }
+}
+
+/* flowing gold name */
+.lbx-pod.p1 .lbx-pname {
+    font-size: 21px;
+    font-weight: 900;
+    background: linear-gradient(90deg, #fff0b3, #ffb23e, #ff6b1a, #ffb23e, #fff0b3);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: lbxText 3s linear infinite;
+}
+
+@keyframes lbxText {
+    to {
+        background-position: 200% 0;
+    }
+}
+
+.lbx-pod.p1 .lbx-av {
+    animation: lbxAv 2s ease-in-out infinite;
+}
+
+@keyframes lbxAv {
+
+    0%,
+    100% {
+        box-shadow: 0 0 18px rgba(255, 140, 30, .5), 0 0 0 0 rgba(255, 194, 71, .7);
+    }
+
+    50% {
+        box-shadow: 0 0 34px rgba(255, 170, 50, .9), 0 0 0 12px rgba(255, 194, 71, 0);
+    }
+}
+
+/* #1 on the dashboard card */
+.lbx-dtop .lbx-mini:first-child {
+    border-color: rgba(255, 194, 71, .7);
+    background: linear-gradient(110deg, rgba(255, 194, 71, .12) 30%, rgba(255, 240, 179, .35) 50%, rgba(255, 194, 71, .12) 70%);
+    background-size: 250% 100%;
+    animation: lbxSheen 3.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .lbx-pod.p1,
+    .lbx-pod.p1::before,
+    .lbx-pod.p1::after,
+    .lbx-crown,
+    .lbx-pod .sp,
+    .lbx-pod.p1 .lbx-pname,
+    .lbx-pod.p1 .lbx-av,
+    .lbx-dtop .lbx-mini:first-child {
+        animation: none;
+    }
+}
+
+/* ===================== Effects OFF (replaces the old body.noanim block) =====================
+   Only the typing screen is switched off, so the leaderboard stays animated. */
+body.noanim #test,
+body.noanim #test *,
+body.noanim #test *::before,
+body.noanim #test *::after {
+    animation: none !important;
+}
+
+body.noanim::before,
+body.noanim::after,
+body.noanim #test::before,
+body.noanim #test::after,
+body.noanim #views::before,
+body.noanim #textbox::before,
+body.noanim #barFill::after {
+    content: none !important;
+    display: none !important;
+}
+
+body.noanim #test {
+    background: none !important;
+}

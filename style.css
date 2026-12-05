@@ -1770,15 +1770,227 @@ select:hover {
     animation: tqStripe .7s linear infinite;
 }
 
+/* ===== TYPING ANIMATIONS v2 (triggered by body.typing / body.oops) ===== */
+@property --tq-angle {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+
+/* idle: soft breathing glow */
+#views {
+    position: relative;
+    border-radius: 18px;
+    animation: tqBreathe 3.2s ease-in-out infinite;
+}
+
+@keyframes tqBreathe {
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 rgba(255, 140, 30, 0);
+    }
+
+    50% {
+        box-shadow: 0 0 34px rgba(255, 140, 30, .22);
+    }
+}
+
+/* typing: hotter pulsing glow + spinning fire ring */
+body.typing #views {
+    animation: tqHot 1.1s ease-in-out infinite;
+}
+
+@keyframes tqHot {
+
+    0%,
+    100% {
+        box-shadow: 0 0 22px rgba(255, 120, 20, .28);
+    }
+
+    50% {
+        box-shadow: 0 0 64px rgba(255, 150, 30, .55);
+    }
+}
+
+body.typing #views::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 23px;
+    padding: 3px;
+    pointer-events: none;
+    background: conic-gradient(from var(--tq-angle), #ffd166, #ff8a1f, #ff3d00, transparent 55%, #ffd166);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: tqSpin 2.4s linear infinite;
+    filter: drop-shadow(0 0 8px rgba(255, 120, 20, .75));
+}
+
+@keyframes tqSpin {
+    to {
+        --tq-angle: 360deg;
+    }
+}
+
+/* wrong key: red flash + shake (declared after, so it wins over tqHot) */
+body.oops #views {
+    animation: tqWrong .35s ease-out;
+}
+
+body.oops #textbox {
+    animation: tqShake .3s ease-out;
+}
+
+@keyframes tqWrong {
+    0% {
+        box-shadow: 0 0 80px rgba(255, 50, 60, .85);
+    }
+
+    100% {
+        box-shadow: 0 0 0 rgba(255, 50, 60, 0);
+    }
+}
+
+@keyframes tqShake {
+
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    20% {
+        transform: translateX(-6px);
+    }
+
+    40% {
+        transform: translateX(6px);
+    }
+
+    60% {
+        transform: translateX(-4px);
+    }
+
+    80% {
+        transform: translateX(3px);
+    }
+}
+
+/* letter glows (static, so the 50ms redraw doesn't reset them) */
+#textbox .l-next {
+    background: rgba(255, 157, 46, .28);
+    border-radius: 5px;
+    text-shadow: 0 0 14px #ff9d2e;
+    box-shadow: 0 0 14px rgba(255, 157, 46, .55);
+}
+
+#textbox .l-ok {
+    text-shadow: 0 0 10px rgba(255, 170, 70, .55);
+}
+
+#textbox .l-bad {
+    text-shadow: 0 0 12px rgba(255, 60, 70, .85);
+}
+
+/* moving aurora behind the test page */
+body.typing #test {
+    border-radius: 24px;
+    background:
+        radial-gradient(500px 320px at 20% 20%, rgba(255, 140, 30, .18), transparent 70%),
+        radial-gradient(520px 340px at 80% 80%, rgba(255, 70, 20, .15), transparent 70%);
+    background-size: 140% 140%;
+    animation: tqAurora 7s ease-in-out infinite alternate;
+}
+
+@keyframes tqAurora {
+    from {
+        background-position: 0% 0%, 100% 100%;
+    }
+
+    to {
+        background-position: 100% 60%, 0% 20%;
+    }
+}
+
+/* rising embers over the screen (clicks pass through) */
+body.typing::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    opacity: .4;
+    background-image:
+        radial-gradient(circle, rgba(255, 190, 80, .95) 0 1.6px, transparent 2.4px),
+        radial-gradient(circle, rgba(255, 120, 30, .9) 0 1.2px, transparent 2px),
+        radial-gradient(circle, rgba(255, 220, 140, .9) 0 1px, transparent 1.8px);
+    background-size: 120px 240px, 90px 240px, 170px 240px;
+    background-position: 0 0, 30px 80px, 60px 160px;
+    animation: tqEmbers 6s linear infinite;
+}
+
+@keyframes tqEmbers {
+    to {
+        background-position: 0 -240px, 30px -160px, 60px -80px;
+    }
+}
+
+/* HUD tiles pulse */
+body.typing .hud .tile {
+    animation: tqTile 1.3s ease-in-out infinite;
+}
+
+body.typing .hud .t-time {
+    animation-duration: .8s;
+}
+
+@keyframes tqTile {
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 rgba(255, 140, 30, 0);
+        transform: translateY(0);
+    }
+
+    50% {
+        box-shadow: 0 0 26px rgba(255, 140, 30, .5);
+        transform: translateY(-2px);
+    }
+}
+
+/* progress bar: moving stripes + glow */
+#barFill {
+    position: relative;
+    overflow: hidden;
+}
+
+body.typing #barFill {
+    box-shadow: 0 0 16px rgba(255, 140, 30, .75);
+}
+
+body.typing #barFill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, .3) 25%, transparent 25% 50%, rgba(255, 255, 255, .3) 50% 75%, transparent 75%);
+    background-size: 26px 26px;
+    animation: tqStripe .7s linear infinite;
+}
+
 @keyframes tqStripe {
     to {
         background-position: 26px 0;
     }
 }
 
-/* ---------- on-screen keyboard: ripple on every keypress ---------- */
+/* on-screen keyboard ripple */
 #osk .k.hit {
     animation: tqKey .22s ease-out;
+}
+
+#osk .k.next {
+    animation: tqNext 1s ease-in-out infinite;
 }
 
 @keyframes tqKey {
@@ -1794,10 +2006,6 @@ select:hover {
     }
 }
 
-#osk .k.next {
-    animation: tqNext 1s ease-in-out infinite;
-}
-
 @keyframes tqNext {
 
     0%,
@@ -1810,17 +2018,38 @@ select:hover {
     }
 }
 
-/* ---------- accessibility ---------- */
 @media (prefers-reduced-motion: reduce) {
 
     #views,
     #textbox,
-    #textbox::before,
+    #views::before,
     #test,
-    #test::before,
+    body::after,
     .hud .tile,
     #barFill::after,
     #osk .k {
         animation: none !important;
     }
+}
+
+/* ===== effects OFF (default) ===== */
+body.noanim *,
+body.noanim *::before,
+body.noanim *::after {
+    animation: none !important;
+}
+
+body.noanim::before,
+body.noanim::after,
+body.noanim #test::before,
+body.noanim #test::after,
+body.noanim #views::before,
+body.noanim #textbox::before,
+body.noanim #barFill::after {
+    content: none !important;
+    display: none !important;
+}
+
+body.noanim #test {
+    background: none !important;
 }

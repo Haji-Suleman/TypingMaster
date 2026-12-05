@@ -24,7 +24,7 @@ const MODES = [
 const MODE = {}; MODES.forEach(m => MODE[m.id] = m);
 const FALLBACK = "The quick brown fox jumps over the lazy dog. Practice makes progress, so keep your eyes on the screen and let your fingers find the keys. Speed comes from accuracy, and accuracy comes from slow, steady, relaxed typing every single day. Great typists build rhythm before speed, they read ahead, breathe evenly, and never look down at the keyboard while the words flow across the page. Small habits, repeated daily, turn into skill; patience, not panic, wins the race.";
 let TEXTS = [];
-let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: '', para: 0, goal: 10, name: '' }, hist: [], xpBase: 0 };
+let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: '', para: 0, goal: 10, name: '', fx: false }, hist: [], xpBase: 0 };
 try {
     const x = JSON.parse(localStorage.getItem('tm'));
     if (x && typeof x === 'object') {
@@ -37,6 +37,7 @@ const st = S.settings;
 if (typeof st.text !== 'string') st.text = '';
 if (typeof st.name !== 'string') st.name = '';
 st.name = st.name.trim().slice(0, 20);
+st.fx = st.fx === true; // effects are OFF by default
 st.para = +st.para || 0;
 if (!MODE[st.mode]) st.mode = 'focus';
 if (!DURS.includes(st.dur)) st.dur = 60;
@@ -305,7 +306,89 @@ async function flushPending() {
     } finally { flushing = false }
 }
 // runs are queued first, so a cold-starting server or a lost connection never drops a score
-function submitRun(p) { pendSet([...pendGet(), p]); flushPending() }
+function submitRun(p) { pendSet([...pendGet(), p]); boardAt = 0; flushPending() }
+
+// ---------- leaderboard v2
+const BUILDER_NAME = 'haji suleman';
+const normName = n => String(n || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const isBuilder = n => normName(n) === BUILDER_NAME;
+const builderTag = '<span class="tag builder" title="Built TypingTQ">🛠 BUILDER</span>';
+const lvlOf = xp => { let l = 1; while (xp >= 60 * l * l) l++; return l };
+const titleOf = xp => TITLES[Math.min(TITLES.length - 1, Math.floor((lvlOf(xp) - 1) / 3))];
+const MEDALS = ['🥇', '🥈', '🥉'];
+const SORTS = {
+    xp: { label: 'Total XP', unit: 'XP', val: p => p.xp, show: p => p.xp.toLocaleString() + ' XP', crown: ['👑 Champion', '🥈 Runner-up', '🥉 Challenger'] },
+    wpm: { label: 'Fastest', unit: 'WPM', val: p => p.bestWpm, show: p => p.bestWpm + ' WPM', crown: ['⚡ Fastest Fingers', '🔥 Lightning', '💨 Speedster'] },
+    acc: { label: 'Most accurate', unit: '%', val: p => +p.avgAcc, show: p => p.avgAcc + '%', crown: ['🎯 Sharpshooter', '✨ Precision', '🔬 Steady Hands'] },
+    runs: { label: 'Most active', unit: 'runs', val: p => p.runs, show: p => p.runs + ' runs', crown: ['🏃 Marathoner', '💪 Grinder', '🔁 Regular'] }
+};
+let boardSort = 'xp', boardData = null, boardAt = 0;
+
+const ago = ts => {
+    if (!ts) return ''; const m = Math.round((Date.now() - new Date(ts)) / 6e4);
+    if (m < 2) return 'just now'; if (m < 60) return m + 'm ago';
+    const h = Math.round(m / 60); if (h < 24) return h + 'h ago';
+    return Math.round(h / 24) + 'd ago';
+};
+const isMe = p => !!st.name && normName(p.name) === normName(st.name);
+const initial = p => esc((p.name || '?').trim()[0] || '?').toUpperCase();
+
+async function fetchBoard(force) {
+    if (!force && boardData && Date.now() - boardAt < 30000) return boardData;
+    const r = await netFetch('/api/leaderboard');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    if (!Array.isArray(d)) throw new Error('Bad response');
+    boardData = d; boardAt = Date.now(); return d;
+}
+// accuracy ranking needs 3+ runs so a single perfect run can't take the crown
+function ranked(data, key) {
+    const K = SORTS[key];
+    return data.filter(p => key !== 'acc' || p.runs >= 3).slice()
+        .sort((a, b) => K.val(b) - K.val(a) || b.xp - a.xp)
+        .map((p, i) => ({ ...p, rank: i + 1 }));
+}
+const tagsHTML = p =>
+    (p.rank <= 3 ? `<span class="tag crown c${p.rank}">${SORTS[boardSort].crown[p.rank - 1]}</span>` : '') +
+    (p.builder || isBuilder(p.name) ? builderTag : '') +
+    (isMe(p) ? '<span class="tag you">YOU</span>' : '');
+
+function renderBoard() {
+    const el = $('#lbList'), K = SORTS[boardSort], list = ranked(boardData, boardSort);
+    const players = boardData.length, runs = boardData.reduce((x, p) => x + p.runs, 0), xp = boardData.reduce((x, p) => x + p.xp, 0);
+    const top = list.length ? Math.max(1, K.val(list[0])) : 1, mine = list.find(isMe);
+
+    let you = '';
+    if (mine) {
+        const nxt = list[mine.rank - 2], gap = nxt ? K.val(nxt) - K.val(mine) : 0;
+        you = `<div class="lbx-you"><div class="lbx-yr">#${mine.rank}</div><div><b>${esc(mine.name)}</b>${isBuilder(mine.name) ? ' ' + builderTag : ''}<br>
+            <small>Lv ${lvlOf(mine.xp)} ${titleOf(mine.xp)} · ${K.show(mine)} · ` +
+            (nxt ? (gap > 0 ? `${boardSort === 'acc' ? gap.toFixed(1) : Math.ceil(gap)} ${K.unit} to pass <b>${esc(nxt.name)}</b>` : `tied with <b>${esc(nxt.name)}</b>`) : '<b>you are on top 👑</b>') + `</small></div></div>`;
+    } else if (st.name) {
+        you = `<div class="lbx-you"><div class="lbx-yr">—</div><div><b>${esc(st.name)}</b><br><small>${boardSort === 'acc' ? 'Finish 3 runs to get an accuracy rank' : 'Finish a run to join the ranking'}</small></div></div>`;
+    }
+
+    const pod = p => `<div class="lbx-pod p${p.rank} ${isMe(p) ? 'me' : ''}">
+        ${p.rank === 1 ? '<div class="lbx-crown">👑</div><i class="sp s1"></i><i class="sp s2"></i><i class="sp s3"></i>' : ''}
+        <div class="lbx-medal">${MEDALS[p.rank - 1]}</div><div class="lbx-av big">${initial(p)}</div>
+        <b class="lbx-pname">${esc(p.name)}</b><div class="lbx-tags">${tagsHTML(p)}</div>
+        <div class="lbx-pval">${K.show(p)}</div><small>Lv ${lvlOf(p.xp)} ${titleOf(p.xp)}</small></div>`;
+    const podium = list.length ? `<div class="lbx-podium">${[list[1], list[0], list[2]].filter(Boolean).map(pod).join('')}</div>` : '';
+
+    const row = p => `<div class="lbx-row ${isMe(p) ? 'me' : ''}">
+        <div class="lbx-rank">${p.rank}</div><div class="lbx-av">${initial(p)}</div>
+        <div class="lbx-main"><div class="lbx-name">${esc(p.name)}${tagsHTML(p)}</div>
+            <small class="dim">Lv ${lvlOf(p.xp)} ${titleOf(p.xp)}${MODE[p.favMode] ? ' · ' + MODE[p.favMode].i + ' ' + MODE[p.favMode].t : ''}${p.last ? ' · ' + ago(p.last) : ''}</small>
+            <div class="lbx-bar"><i style="width:${Math.max(3, K.val(p) / top * 100).toFixed(0)}%"></i></div></div>
+        <div class="lbx-stats"><div><small>Best</small><b>${+p.bestWpm}</b></div><div><small>Acc</small><b>${esc(p.avgAcc)}%</b></div><div><small>Runs</small><b>${+p.runs}</b></div></div>
+        <div class="lbx-val">${K.show(p)}</div></div>`;
+
+    el.innerHTML = `<div class="lbx-sum"><div><b>${players}</b><small>Players</small></div><div><b>${runs.toLocaleString()}</b><small>Runs</small></div><div><b>${xp.toLocaleString()}</b><small>Total XP</small></div></div>
+        ${you}<div id="lbChips" class="lbx-chips"></div>
+        ${list.length ? podium + `<div class="lbx-list">${list.slice(3, 50).map(row).join('')}</div>` : '<p class="dim center" style="padding:40px;">Nobody ranked here yet. Be the first!</p>'}
+        ${boardSort === 'acc' ? '<p class="dim sm center">Accuracy ranking needs 3+ runs.</p>' : ''}`;
+    chips($('#lbChips'), Object.entries(SORTS).map(([k, v]) => [v.label, k]), boardSort, k => { boardSort = k; renderBoard() });
+}
 
 let boardReq = 0;
 async function refreshBoard() {
@@ -315,36 +398,42 @@ async function refreshBoard() {
         el.innerHTML = `<p class="dim center" style="padding:40px 20px 16px;">${t}</p>` + (retry ? '<div class="center" style="padding-bottom:32px;"><button class="btn" id="lbRetry">↻&nbsp; Retry</button></div>' : '');
         if (retry) $('#lbRetry').onclick = refreshBoard;
     };
-    msg('Loading leaderboard...');
-    const wake = setTimeout(() => msg('Server is waking up (free hosting sleeps when idle). This can take up to a minute...'), WAKE_MS);
+    if (boardData) renderBoard(); else msg('Loading leaderboard...');   // show last known board instantly
+    const wake = setTimeout(() => { if (!boardData) msg('Server is waking up (free hosting sleeps when idle). This can take up to a minute...') }, WAKE_MS);
     try {
-        const r = await netFetch('/api/leaderboard');
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const data = await r.json();
-        if (id !== boardReq) return;
-        if (!Array.isArray(data)) throw new Error('Bad response');
-        if (!data.length) return msg('No runs recorded yet. Be the first!');
-        el.innerHTML = data.slice(0, 50).map((p, i) => `
-            <div class="lb-row ${p.name === st.name ? 'me' : ''}">
-                <div class="lb-rank">${i + 1}</div>
-                <div class="lb-name">${esc(p.name)} ${p.name === st.name ? '<span class="pill gold" style="font-size:10px; margin-left:8px;">YOU</span>' : ''}</div>
-                <div class="lb-stats">
-                    <div><small class="dim">Best</small><br><b>${esc(p.bestWpm)} WPM</b></div>
-                    <div><small class="dim">Avg Acc</small><br><b>${esc(p.avgAcc)}%</b></div>
-                    <div><small class="dim">Runs</small><br><b>${esc(p.runs)}</b></div>
-                </div>
-                <div class="lb-xp">${esc(p.xp)}<br><small>XP</small></div>
-            </div>`).join('');
+        await fetchBoard(true);
+        if (id === boardReq) renderBoard();
     } catch (e) {
-        msg(e.name === 'AbortError' ? 'The server took too long to answer.' : 'Could not load the leaderboard. Check your connection and try again.', true);
+        if (!boardData) msg(e.name === 'AbortError' ? 'The server took too long to answer.' : 'Could not load the leaderboard. Check your connection and try again.', true);
     } finally { clearTimeout(wake) }
 }
+
+// dashboard card: your rank + top 3
+async function dashRank() {
+    const el = $('#dashRank'); if (!el) return;
+    const head = '<h3>LEADERBOARD · your standing</h3>';
+    el.innerHTML = head + '<span class="dim">Loading your rank…</span>';
+    try {
+        const list = ranked(await fetchBoard(), 'xp'), mine = list.find(isMe), K = SORTS.xp;
+        const top3 = list.slice(0, 3).map(p => `<div class="lbx-mini ${isMe(p) ? 'me' : ''}"><span>${MEDALS[p.rank - 1]}</span><b>${esc(p.name)}</b>${p.builder || isBuilder(p.name) ? builderTag : ''}<em>${K.show(p)}</em></div>`).join('');
+        const nxt = mine && list[mine.rank - 2];
+        el.innerHTML = head + `<div class="lbx-dash">
+            <div class="lbx-dyou"><div class="lbx-yr">${mine ? '#' + mine.rank : '—'}</div>
+                <div><b>${mine ? `of ${list.length} players` : 'Not ranked yet'}</b><br><small class="dim">${mine ? (nxt ? `${Math.max(1, Math.ceil(K.val(nxt) - K.val(mine)))} XP to pass ${esc(nxt.name)}` : 'You are on top 👑') : 'Finish a run to join'}</small></div></div>
+            <div class="lbx-dtop">${top3 || '<span class="dim">No runs yet.</span>'}</div>
+            <button class="btn" id="dashBoardBtn">🏆&nbsp; Full leaderboard</button></div>`;
+        $('#dashBoardBtn').onclick = () => go('board');
+    } catch (e) {
+        el.innerHTML = head + '<span class="dim">Leaderboard is offline right now.</span>';
+    }
+}
+
 // ---------- state
 let s = null, spec = MODE.focus, modeKey = '', cfgText = '', best = 0, timer = null, hfilter = 'all';
 const page = n => { $$('.page').forEach(p => p.classList.toggle('on', p.id === n)); $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.go === n)); $('#side').style.display = n === 'test' ? 'none' : '' };
 
 function go(n) {
-    clearInterval(timer);
+    clearInterval(timer); document.body.classList.remove('typing');
     ({
         dashboard: refreshDash,
         practice: refreshPractice,
@@ -452,7 +541,7 @@ function refreshSide() {
 }
 function refreshDash() {
     const m = MODE[st.mode], sm = summary(), h = new Date().getHours();
-    $('#dashHello').textContent = (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (st.name ? `, ${st.name}` : '') + ' 👋';
+    $('#dashHello').innerHTML = (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (st.name ? `, ${esc(st.name)}` : '') + ' 👋' + (isBuilder(st.name) ? ' ' + builderTag : '');
     $('#quickBtn').textContent = `▶   Quick start  ·  ${m.i} ${m.t}`; $('#themeBtn').textContent = st.dark ? '🌙 Dark Theme' : '☀️ Light Theme';
     $('#dashSub').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
     const mins = todayMin(), L = levelInfo(), str = streak(S.hist), done = mins >= st.goal;
@@ -466,7 +555,8 @@ function refreshDash() {
     $('#dashCards').innerHTML = card('Best WPM', '🏆', sm.best.toFixed(1)) + card('Avg WPM (last 10)', '⚡', sm.avgW.toFixed(1)) + card('Avg accuracy', '🎯', sm.avgA.toFixed(1) + '%') + card('Tests · time', '⏱', `${sm.tests} · ${Math.round(sm.min)} min`);
     page('dashboard'); graph($('#dashGraph'), S.hist.slice(-20).map(e => e.wpm));
     $('#dashWeak').innerHTML = wordBars(6);
-    $('#dashRecent').innerHTML = S.hist.length ? S.hist.slice(-5).reverse().map(e => histCard(e, 1)).join('') : '<span class="dim">Nothing here yet - tap Quick start!</span>'
+    $('#dashRecent').innerHTML = S.hist.length ? S.hist.slice(-5).reverse().map(e => histCard(e, 1)).join('') : '<span class="dim">Nothing here yet - tap Quick start!</span>';
+    dashRank()
 }
 function refreshPractice() {
     chips($('#durChips'), DURS.map(d => [d >= 60 ? d / 60 + 'm' : d + 's', d]), st.dur, d => { st.dur = d; save() }); const b = $('#punctBtn'); b.classList.toggle('on', st.punct); b.textContent = 'Punctuation:  ' + (st.punct ? 'ON' : 'OFF');
@@ -536,6 +626,7 @@ function render() {
     header(); osk()
 }
 function header() {
+    document.body.classList.toggle('typing', !!s.start && !s.done());
     if (s.timed) { const r = Math.ceil(s.rem()); $('#timeLabel').textContent = s.dur >= 60 ? `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}` : r; $('#barFill').style.width = 100 * s.rem() / s.dur + '%' }
     else { $('#timeLabel').textContent = Math.floor(s.el()) + 's'; $('#barFill').style.width = 100 * Math.min(s.idx, s.words.length) / s.words.length + '%' }
     $('#hudWpm').textContent = s.start ? Math.round(s.wpm()) : 0; $('#hudAcc').textContent = Math.round(s.acc()) + '%';
@@ -549,6 +640,7 @@ function header() {
 }
 function extend() { if (!s || !s.timed || s.words.length - s.idx >= 50) return; const x = getWords(100, spec.cs); s.words.push(...x) }
 function tick() { if (!s) return; s.sample(); extend(); render(); if (s.done()) finish() }
+function oops() { const b = document.body; b.classList.remove('oops'); void b.offsetWidth; b.classList.add('oops'); setTimeout(() => b.classList.remove('oops'), 350) }
 function press(k) {
     if (!s) return;
     if (k === 'Escape') { clearInterval(timer); return go('dashboard') } if (k === 'Tab') return start();
@@ -558,7 +650,7 @@ function press(k) {
     if (k.length !== 1) return;
     if (k === ' ' && !s.cur) return;
     const w = s.words[s.idx] || '', exp = s.cur.length < w.length ? w[s.cur.length] : ' ';
-    s.type(k); flash(k); (k === exp) ? snd.click() : snd.error(); render(); if (s.done()) finish()
+    s.type(k); flash(k); (k === exp) ? snd.click() : (snd.error(), oops()); render(); if (s.done()) finish()
 }
 document.addEventListener('keydown', ev => {
     if (!$('#test').classList.contains('on')) return; if (ev.ctrlKey && ev.key !== 'Backspace' || ev.metaKey || ev.altKey) return;
@@ -566,7 +658,7 @@ document.addEventListener('keydown', ev => {
 });
 // ---------- finish & results
 function finish() {
-    if (!s || s.end != null) return; clearInterval(timer); s.end = performance.now(); snd[s.failed ? 'fail' : 'finish']();
+    if (!s || s.end != null) return; clearInterval(timer); document.body.classList.remove('typing'); s.end = performance.now(); snd[s.failed ? 'fail' : 'finish']();
     const wpm = s.wpm(), cons = s.cons(), pb = wpm > best, cw = s.idx - s.err;
     const e = { t: new Date().toLocaleString('sv').slice(0, 16), key: modeKey, mid: spec.id, cfg: cfgText, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), pb, raw: +s.raw().toFixed(1), cons: cons == null ? null : +cons.toFixed(1), peak: +s.peak().toFixed(1), errors: s.err, cw, words: s.idx, keys: s.keys, backs: s.backs, secs: +s.el().toFixed(1), failed: s.failed, text: textUsed, psg: psgName, pp: psgPara, missed: missKeys(s.wrong), mw: missWords(s.wrong) };
     const idsBefore = achIds(S.hist), xp0 = xpTotal(S.hist), L0 = levelInfo(xp0).l;
@@ -591,6 +683,11 @@ function finish() {
     let cur = 0; const el = $('#resWpm'), a = setInterval(() => { cur += (wpm - cur) * .12; if (Math.abs(wpm - cur) < .05) { cur = wpm; clearInterval(a) } el.textContent = cur.toFixed(1) }, 16)
 }
 // ---------- wiring
+function fxApply() {
+    document.body.classList.toggle('noanim', !st.fx);
+    $$('.fxTog').forEach(b => { b.textContent = '✨ Effects: ' + (st.fx ? 'ON' : 'OFF'); b.classList.toggle('on', st.fx) })
+}
+$$('.fxTog').forEach(b => b.onclick = () => { st.fx = !st.fx; fxApply(); save() });
 function theme() { document.body.classList.toggle('dark', st.dark); document.body.classList.toggle('light', !st.dark) }
 function sndBtn() { const b = $('#soundBtn'); b.textContent = '🔊 Sound: ' + (st.sound ? 'ON' : 'OFF'); b.classList.toggle('on', st.sound) }
 $$('.nav').forEach(b => b.onclick = () => go(b.dataset.go));
@@ -630,5 +727,5 @@ $('#saveNameBtn').onclick = () => {
 $('#startName').onkeydown = e => { if (e.key === 'Enter') $('#saveNameBtn').click() };
 
 // Init
-theme(); sndBtn(); buildKb($('#osk'), true); fillTexts(); go('dashboard'); loadData(); checkName();
+theme(); fxApply(); sndBtn(); buildKb($('#osk'), true); fillTexts(); go('dashboard'); loadData(); checkName();
 flushPending(); // deliver any scores that could not be sent last time
