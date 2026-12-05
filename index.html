@@ -261,18 +261,19 @@
     </div>
 
     <!-- NEW ONBOARDING MODAL -->
-    <div id="nameModal"
-        style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; place-items:center; backdrop-filter:blur(5px);">
-        <div class="panel"
-            style="max-width:400px; text-align:center; padding:40px; box-shadow: 0 10px 40px rgba(0,0,0,0.5);">
-            <h2 style="margin-top:0; font-size:28px; color:var(--acc);">Welcome to TypingMaster</h2>
-            <p class="dim" style="margin-bottom:24px;">What should we call you on the leaderboard?</p>
-            <input id="startName" class="txtin" placeholder="Enter your name..." maxlength="20"
-                style="width:100%; text-align:center; font-size:20px; height:56px; margin-bottom:20px;">
-            <button id="saveNameBtn" class="btn primary" style="width:100%;">Start Typing</button>
+    <div id="nameModal">
+        <div class="tq-card">
+            <div class="tq-logo"><svg viewBox="0 0 40 40" aria-hidden="true">
+                    <path d="M9 12h22M20 12v17" stroke="#2a1503" stroke-width="4.2" stroke-linecap="round"
+                        fill="none" />
+                </svg></div>
+            <h2 class="tq-title">Welcome to TypingMaster</h2>
+            <p class="tq-sub">TypingTQ gifted by <b>Haji Suleman</b> to my Villagers 🥰</p><label class="tq-label"
+                for="startName">Your name</label><input id="startName" placeholder="Enter your name..." maxlength="20"
+                autocomplete="off"><button id="saveNameBtn" class="tq-btn">Start Typing →</button>
+            <p class="tq-hint">This name appears on the global leaderboard</p>
         </div>
     </div>
-
     <script src="Data/data.js"></script>
     <script src="script.js?v=4"></script>
 </body>
