@@ -3,6 +3,9 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DURS = [15, 30, 60, 120, 300, 600], FONTS = { Small: 20, Medium: 24, Large: 30 }, LINE = 50, MAX_EXTRA = 6;
 const GROUPS = { ess: 'Essentials', chal: 'Challenges', skill: 'Skills & training' };
+// API base: same origin when served by Express (Render, localhost:3000). Fallback only for a plain file:// open.
+const API = location.protocol === 'file:' ? 'http://localhost:3000' : '';
+const WAKE_MS = 4000, NET_TIMEOUT = 70000;
 const MODES = [
     { id: 'focus', g: 'ess', i: '🎯', t: 'Focus', d: 'The classic. Live letter-by-letter highlighting.', v: 'inline' },
     { id: 'input', g: 'ess', i: '⌨', t: 'TypingTQ', d: 'Text up top, you type below. Type freely.', v: 'box' },
@@ -33,6 +36,7 @@ try {
 const st = S.settings;
 if (typeof st.text !== 'string') st.text = '';
 if (typeof st.name !== 'string') st.name = '';
+st.name = st.name.trim().slice(0, 20);
 st.para = +st.para || 0;
 if (!MODE[st.mode]) st.mode = 'focus';
 if (!DURS.includes(st.dur)) st.dur = 60;
@@ -271,11 +275,74 @@ function passStats() {
 }
 const passCount = (n, p) => { const r = passStats()[passKey(n, p)]; return r ? r.c : 0 };
 const passName = (n, p) => pretty(n) + (p ? ' · Paragraph ' + p : '');
+// ---------- online: leaderboard + score submission
+const PEND = 'tm_pending';
+const pendGet = () => lsGet(PEND);
+const pendSet = a => { try { localStorage.setItem(PEND, JSON.stringify(a.slice(-50))) } catch (e) { } };
+
+// fetch with a timeout so a sleeping free-tier server can't hang the UI forever
+async function netFetch(path, opts = {}) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), NET_TIMEOUT);
+    try { return await fetch(API + path, { ...opts, signal: ctl.signal }) }
+    finally { clearTimeout(t) }
+}
+// true = delivered (or permanently rejected, so never retry); false = try again later
+async function postRun(p) {
+    try {
+        const r = await netFetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+        return r.ok || r.status === 400;
+    } catch (e) { return false }
+}
+let flushing = false;
+async function flushPending() {
+    if (flushing) return; flushing = true;
+    try {
+        for (; ;) {
+            const q = pendGet(); if (!q.length) break;
+            if (!(await postRun(q[0]))) break;
+            const n = pendGet(); n.shift(); pendSet(n);
+        }
+    } finally { flushing = false }
+}
+// runs are queued first, so a cold-starting server or a lost connection never drops a score
+function submitRun(p) { pendSet([...pendGet(), p]); flushPending() }
+
+let boardReq = 0;
+async function refreshBoard() {
+    const el = $('#lbList'), id = ++boardReq;
+    const msg = (t, retry) => {
+        if (id !== boardReq) return;
+        el.innerHTML = `<p class="dim center" style="padding:40px 20px 16px;">${t}</p>` + (retry ? '<div class="center" style="padding-bottom:32px;"><button class="btn" id="lbRetry">↻&nbsp; Retry</button></div>' : '');
+        if (retry) $('#lbRetry').onclick = refreshBoard;
+    };
+    msg('Loading leaderboard...');
+    const wake = setTimeout(() => msg('Server is waking up (free hosting sleeps when idle). This can take up to a minute...'), WAKE_MS);
+    try {
+        const r = await netFetch('/api/leaderboard');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const data = await r.json();
+        if (id !== boardReq) return;
+        if (!Array.isArray(data)) throw new Error('Bad response');
+        if (!data.length) return msg('No runs recorded yet. Be the first!');
+        el.innerHTML = data.slice(0, 50).map((p, i) => `
+            <div class="lb-row ${p.name === st.name ? 'me' : ''}">
+                <div class="lb-rank">${i + 1}</div>
+                <div class="lb-name">${esc(p.name)} ${p.name === st.name ? '<span class="pill gold" style="font-size:10px; margin-left:8px;">YOU</span>' : ''}</div>
+                <div class="lb-stats">
+                    <div><small class="dim">Best</small><br><b>${esc(p.bestWpm)} WPM</b></div>
+                    <div><small class="dim">Avg Acc</small><br><b>${esc(p.avgAcc)}%</b></div>
+                    <div><small class="dim">Runs</small><br><b>${esc(p.runs)}</b></div>
+                </div>
+                <div class="lb-xp">${esc(p.xp)}<br><small>XP</small></div>
+            </div>`).join('');
+    } catch (e) {
+        msg(e.name === 'AbortError' ? 'The server took too long to answer.' : 'Could not load the leaderboard. Check your connection and try again.', true);
+    } finally { clearTimeout(wake) }
+}
 // ---------- state
 let s = null, spec = MODE.focus, modeKey = '', cfgText = '', best = 0, timer = null, hfilter = 'all';
 const page = n => { $$('.page').forEach(p => p.classList.toggle('on', p.id === n)); $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.go === n)); $('#side').style.display = n === 'test' ? 'none' : '' };
 
-// --- UPDATED: Added board routing to go()
 function go(n) {
     clearInterval(timer);
     ({
@@ -410,39 +477,6 @@ function refreshAch() {
     const ids = achIds(S.hist); $('#achSub').textContent = `${ids.size} of ${ACH.length} unlocked`;
     $('#achGrid').innerHTML = ACH.map(a => `<div class="ach ${ids.has(a.id) ? 'on' : ''}"><span class="ai">${a.i}</span><b>${a.t}</b><small>${a.d}</small></div>`).join('')
 }
-
-// --- NEW: Fetch and render leaderboard
-async function refreshBoard() {
-    const el = $('#lbList');
-    el.innerHTML = '<p class="dim center" style="padding:40px;">Loading leaderboard...</p>';
-
-    try {
-        const r = await fetch('http://localhost:3000/api/leaderboard');
-        if (!r.ok) throw new Error('Server error');
-        const data = await r.json();
-
-        if (!data.length) {
-            el.innerHTML = '<p class="dim center" style="padding:40px;">No runs recorded yet. Be the first!</p>';
-            return;
-        }
-
-        el.innerHTML = data.slice(0, 50).map((p, i) => `
-            <div class="lb-row ${p.name === st.name ? 'me' : ''}">
-                <div class="lb-rank">${i + 1}</div>
-                <div class="lb-name">${esc(p.name)} ${p.name === st.name ? '<span class="pill gold" style="font-size:10px; margin-left:8px;">YOU</span>' : ''}</div>
-                <div class="lb-stats">
-                    <div><small class="dim">Best</small><br><b>${p.bestWpm} WPM</b></div>
-                    <div><small class="dim">Avg Acc</small><br><b>${p.avgAcc}%</b></div>
-                    <div><small class="dim">Runs</small><br><b>${p.runs}</b></div>
-                </div>
-                <div class="lb-xp">${p.xp}<br><small>XP</small></div>
-            </div>
-        `).join('');
-    } catch (e) {
-        el.innerHTML = '<p class="dim center" style="padding:40px;">Could not connect to the server. Make sure <code>node server.js</code> is running.</p>';
-    }
-}
-
 function refreshStats() {
     const sm = summary(); $('#statCards').innerHTML = card('Best WPM', '🏆', sm.best.toFixed(1)) + card('Avg WPM (last 10)', '⚡', sm.avgW.toFixed(1)) + card('Avg accuracy', '🎯', sm.avgA.toFixed(1) + '%') + card('Tests', '🧪', sm.tests) + card('Total time', '⏱', sm.min.toFixed(1) + ' min') + card('Keystrokes', '⌨', sm.keys.toLocaleString()) + card('Word errors', '💥', sm.errs.toLocaleString()) + card('Best accuracy', '✨', sm.bestA.toFixed(1) + '%');
     page('stats'); graph($('#statGraph'), S.hist.slice(-50).map(e => e.wpm), 200);
@@ -541,17 +575,9 @@ function finish() {
     save(); if (pb) setTimeout(snd.win, 300);
     const idsAfter = achIds(S.hist), fresh = ACH.filter(a => idsAfter.has(a.id) && !idsBefore.has(a.id)), xp1 = xpTotal(S.hist), L = levelInfo(xp1);
 
-    // --- NEW: Submit to server
+    // Submit to the leaderboard (queued, retried automatically if the server is asleep or offline)
     const runXp = xp1 - xp0;
-    if (st.name && runXp > 0) {
-        fetch('http://localhost:3000/api/submit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                player: st.name, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), xp: runXp, mode: spec.id
-            })
-        }).catch(() => { });
-    }
+    if (st.name && runXp > 0) submitRun({ player: st.name, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), xp: runXp, mode: spec.id });
 
     $('#resTitle').textContent = `${spec.i}  ${spec.t}   ·   ${cfgText}` + (textUsed ? `   ·   📖 ${pretty(textUsed)}` : ''); $('#resRating').textContent = stars(wpm) + '   ' + rating(wpm);
     $('#resCards').innerHTML = card('Word accuracy', '🎯', e.acc + '%') + card('Word errors', '💥', `${s.err} <small style="display:inline">of ${s.idx}</small>`) + card('Raw WPM', '⚡', e.raw) + card('Consistency', '🧘', cons == null ? '-' : Math.round(cons) + '%') + card('Peak WPM', '🚀', e.peak) + card('Time', '⏱', fmt(e.secs));
@@ -592,25 +618,17 @@ $('#dirIn').onchange = async e => {
     try { localStorage.setItem('tm_data', JSON.stringify(d)) } catch (x) { alert('Data folder is too large to store in the browser.') } await loadData()
 };
 
-// --- NEW: Onboarding logic
-function checkName() {
-    if (!st.name) {
-        $('#nameModal').style.display = 'grid';
-    } else {
-        $('#nameModal').style.display = 'none';
-    }
-}
+// ---------- onboarding (leaderboard name)
+function checkName() { $('#nameModal').style.display = st.name ? 'none' : 'grid' }
 $('#saveNameBtn').onclick = () => {
-    const n = $('#startName').value.trim();
-    if (n.length > 0) {
-        st.name = n;
-        save();
-        checkName();
-        refreshDash(); // Update greeting
-        if ($('#board').classList.contains('on')) refreshBoard(); // Refresh board if currently viewing
-    }
+    const n = $('#startName').value.trim().slice(0, 20);
+    if (!n) return;
+    st.name = n; save(); checkName(); refreshDash();
+    if ($('#board').classList.contains('on')) refreshBoard();
+    flushPending();
 };
-$('#startName').onkeydown = e => { if (e.key === 'Enter') $('#saveNameBtn').click(); };
+$('#startName').onkeydown = e => { if (e.key === 'Enter') $('#saveNameBtn').click() };
 
 // Init
 theme(); sndBtn(); buildKb($('#osk'), true); fillTexts(); go('dashboard'); loadData(); checkName();
+flushPending(); // deliver any scores that could not be sent last time
