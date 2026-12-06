@@ -24,7 +24,7 @@ const MODES = [
 const MODE = {}; MODES.forEach(m => MODE[m.id] = m);
 const FALLBACK = "The quick brown fox jumps over the lazy dog. Practice makes progress, so keep your eyes on the screen and let your fingers find the keys. Speed comes from accuracy, and accuracy comes from slow, steady, relaxed typing every single day. Great typists build rhythm before speed, they read ahead, breathe evenly, and never look down at the keyboard while the words flow across the page. Small habits, repeated daily, turn into skill; patience, not panic, wins the race.";
 let TEXTS = [];
-let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: '', para: 0, goal: 10, name: '', fx: false }, hist: [], xpBase: 0 };
+let S = { settings: { dur: 60, punct: true, mode: 'focus', font: 24, osk: false, sound: true, dark: true, text: '', para: 0, goal: 10, name: '', fx: false, bkey: '' }, hist: [], xpBase: 0 };
 try {
     const x = JSON.parse(localStorage.getItem('tm'));
     if (x && typeof x === 'object') {
@@ -37,6 +37,7 @@ const st = S.settings;
 if (typeof st.text !== 'string') st.text = '';
 if (typeof st.name !== 'string') st.name = '';
 st.name = st.name.trim().slice(0, 20);
+if (typeof st.bkey !== 'string') st.bkey = '';
 st.fx = st.fx === true; // effects are OFF by default
 st.para = +st.para || 0;
 if (!MODE[st.mode]) st.mode = 'focus';
@@ -291,8 +292,15 @@ async function netFetch(path, opts = {}) {
 async function postRun(p) {
     try {
         const r = await netFetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+        if (r.status === 403) { reservedName(); return true }   // reserved name without the right code: drop the run
         return r.ok || r.status === 400;
     } catch (e) { return false }
+}
+let reservedShown = false;
+function reservedName() {
+    st.name = ''; st.bkey = ''; save();
+    if (!reservedShown) { reservedShown = true; alert('That name is reserved for the builder. Please choose another name.') }
+    checkName();
 }
 let flushing = false;
 async function flushPending() {
@@ -305,6 +313,7 @@ async function flushPending() {
         }
     } finally { flushing = false }
 }
+const runId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 10);
 // runs are queued first, so a cold-starting server or a lost connection never drops a score
 function submitRun(p) { pendSet([...pendGet(), p]); boardAt = 0; flushPending() }
 
@@ -368,12 +377,19 @@ function renderBoard() {
         you = `<div class="lbx-you"><div class="lbx-yr">—</div><div><b>${esc(st.name)}</b><br><small>${boardSort === 'acc' ? 'Finish 3 runs to get an accuracy rank' : 'Finish a run to join the ranking'}</small></div></div>`;
     }
 
+    const meta = p => `Lv ${lvlOf(p.xp)} ${titleOf(p.xp)}${MODE[p.favMode] ? ' · ' + MODE[p.favMode].i + ' ' + MODE[p.favMode].t : ''}${p.last ? ' · ' + ago(p.last) : ''}`;
+    const hero = p => `<div class="lbx-pod p1 hero ${isMe(p) ? 'me' : ''}">
+        <div class="lbx-crown">👑</div><i class="sp s1"></i><i class="sp s2"></i><i class="sp s3"></i>
+        <div class="lbx-hl"><div class="lbx-medal">🥇</div><div class="lbx-av big">${initial(p)}</div></div>
+        <div class="lbx-hm"><b class="lbx-pname">${esc(p.name)}</b><div class="lbx-tags">${tagsHTML(p)}</div><small>${meta(p)}</small></div>
+        <div class="lbx-hr"><div class="lbx-pval">${K.show(p)}</div>
+            <div class="lbx-hstats"><div><small>Best</small><b>${+p.bestWpm}</b></div><div><small>Acc</small><b>${esc(p.avgAcc)}%</b></div><div><small>Runs</small><b>${+p.runs}</b></div></div></div></div>`;
     const pod = p => `<div class="lbx-pod p${p.rank} ${isMe(p) ? 'me' : ''}">
-        ${p.rank === 1 ? '<div class="lbx-crown">👑</div><i class="sp s1"></i><i class="sp s2"></i><i class="sp s3"></i>' : ''}
         <div class="lbx-medal">${MEDALS[p.rank - 1]}</div><div class="lbx-av big">${initial(p)}</div>
         <b class="lbx-pname">${esc(p.name)}</b><div class="lbx-tags">${tagsHTML(p)}</div>
         <div class="lbx-pval">${K.show(p)}</div><small>Lv ${lvlOf(p.xp)} ${titleOf(p.xp)}</small></div>`;
-    const podium = list.length ? `<div class="lbx-podium">${[list[1], list[0], list[2]].filter(Boolean).map(pod).join('')}</div>` : '';
+    // the leader always comes first, full width; #2 and #3 sit side by side underneath
+    const podium = list.length ? `<div class="lbx-podium">${hero(list[0])}${list.length > 1 ? `<div class="lbx-runners">${list.slice(1, 3).map(pod).join('')}</div>` : ''}</div>` : '';
 
     const row = p => `<div class="lbx-row ${isMe(p) ? 'me' : ''}">
         <div class="lbx-rank">${p.rank}</div><div class="lbx-av">${initial(p)}</div>
@@ -405,6 +421,7 @@ async function refreshBoard() {
         if (id === boardReq) renderBoard();
     } catch (e) {
         if (!boardData) msg(e.name === 'AbortError' ? 'The server took too long to answer.' : 'Could not load the leaderboard. Check your connection and try again.', true);
+        else if (id === boardReq) { renderBoard(); el.insertAdjacentHTML('afterbegin', '<p class="dim sm center" style="margin:0 0 12px;">Offline right now, showing the last loaded board.</p>') }
     } finally { clearTimeout(wake) }
 }
 
@@ -669,7 +686,7 @@ function finish() {
 
     // Submit to the leaderboard (queued, retried automatically if the server is asleep or offline)
     const runXp = xp1 - xp0;
-    if (st.name && runXp > 0) submitRun({ player: st.name, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), xp: runXp, mode: spec.id });
+    if (st.name && runXp > 0) submitRun({ id: runId(), player: st.name, wpm: +wpm.toFixed(1), acc: +s.acc().toFixed(1), xp: runXp, mode: spec.id, secs: e.secs, ...(isBuilder(st.name) && st.bkey ? { key: st.bkey } : {}) });
 
     $('#resTitle').textContent = `${spec.i}  ${spec.t}   ·   ${cfgText}` + (textUsed ? `   ·   📖 ${pretty(textUsed)}` : ''); $('#resRating').textContent = stars(wpm) + '   ' + rating(wpm);
     $('#resCards').innerHTML = card('Word accuracy', '🎯', e.acc + '%') + card('Word errors', '💥', `${s.err} <small style="display:inline">of ${s.idx}</small>`) + card('Raw WPM', '⚡', e.raw) + card('Consistency', '🧘', cons == null ? '-' : Math.round(cons) + '%') + card('Peak WPM', '🚀', e.peak) + card('Time', '⏱', fmt(e.secs));
@@ -720,6 +737,12 @@ function checkName() { $('#nameModal').style.display = st.name ? 'none' : 'grid'
 $('#saveNameBtn').onclick = () => {
     const n = $('#startName').value.trim().slice(0, 20);
     if (!n) return;
+    if (isBuilder(n)) {
+        const k = prompt('This name is reserved for the builder.\nEnter the builder code, or press Cancel to choose another name.');
+        if (!k || !k.trim()) return;
+        st.bkey = k.trim();
+    } else st.bkey = '';
+    reservedShown = false;
     st.name = n; save(); checkName(); refreshDash();
     if ($('#board').classList.contains('on')) refreshBoard();
     flushPending();
@@ -728,4 +751,10 @@ $('#startName').onkeydown = e => { if (e.key === 'Enter') $('#saveNameBtn').clic
 
 // Init
 theme(); fxApply(); sndBtn(); buildKb($('#osk'), true); fillTexts(); go('dashboard'); loadData(); checkName();
+let polling = false;
+setInterval(async () => {
+    if (polling || document.hidden || !$('#board').classList.contains('on')) return;
+    polling = true;
+    try { await fetchBoard(true); if ($('#board').classList.contains('on')) renderBoard() } catch (e) { } finally { polling = false }
+}, 30000);
 flushPending(); // deliver any scores that could not be sent last time
