@@ -1,3 +1,4 @@
+try { require('dotenv').config(); } catch (e) { /* dotenv is optional: Render uses its Environment tab */ }
 const express = require('express');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -5,12 +6,15 @@ const path = require('path');
 const cors = require('cors');
 
 let Pool = null;
-try { ({ Pool } = require('pg')); } catch (e) { /* pg not installed: JSON fallback is used */ }
+try { ({ Pool } = require('pg')); } catch (e) { /* pg not installed */ }
+let MongoClient = null;
+try { ({ MongoClient } = require('mongodb')); } catch (e) { /* mongodb driver not installed */ }
 
 const app = express();
 app.set('trust proxy', 1); // Render sits behind a proxy, so req.ip is the real visitor
 const PORT = process.env.PORT || 3000;
-const DATABASE_URL = process.env.DATABASE_URL || '';
+const DATABASE_URL = process.env.DATABASE_URL || '';   // Postgres (Neon)
+const MONGODB_URI = process.env.MONGODB_URI || '';     // MongoDB (Atlas)
 
 const BUILDER = 'haji suleman';
 const BUILDER_DISPLAY = 'Haji Suleman';
@@ -22,13 +26,63 @@ const clean = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s
 
 /* ------------------------------------------------------------------ *
  *  STORAGE
+ *  - MONGODB_URI set   -> MongoDB (Atlas). Survives sleeps and redeploys.
  *  - DATABASE_URL set  -> Postgres (Neon). Survives sleeps and redeploys.
  *  - not set           -> scores.json next to this file (local testing only;
  *                         Render's free tier wipes it on every spin-down).
  * ------------------------------------------------------------------ */
 let store;
 
-if (DATABASE_URL && Pool) {
+if (MONGODB_URI) {
+    if (!MongoClient) {
+        console.error('MONGODB_URI is set but the "mongodb" package is not installed. Run "npm install mongodb", commit package.json, then redeploy.');
+        process.exit(1);
+    }
+    let col;
+    store = {
+        kind: 'mongodb',
+        async init() {
+            const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+            await client.connect();
+            col = client.db(process.env.MONGODB_DB || 'typingtq').collection('runs');
+            await col.createIndex({ id: 1 }, { unique: true });   // same run id twice = ignored
+            await col.createIndex({ pkey: 1 });
+            await col.createIndex({ ts: 1 });
+        },
+        async add(r) {
+            try { await col.insertOne({ ...r, pkey: norm(r.player), ts: new Date(r.ts) }); }
+            catch (e) { if (e && e.code === 11000) return; throw e; }
+        },
+        async board() {
+            const rows = await col.aggregate([
+                { $sort: { ts: 1 } },
+                {
+                    $group: {
+                        _id: '$pkey', name: { $last: '$player' }, xp: { $sum: '$xp' }, best: { $max: '$wpm' },
+                        avgWpm: { $avg: '$wpm' }, avgAcc: { $avg: '$acc' }, runs: { $sum: 1 }, last: { $max: '$ts' },
+                        modes: { $push: '$mode' }
+                    }
+                },
+                { $sort: { xp: -1 } },
+                { $limit: 500 }
+            ]).toArray();
+            return rows.map(r => {
+                const count = {}; (r.modes || []).forEach(m => count[m] = (count[m] || 0) + 1);
+                return {
+                    name: r._id === BUILDER ? BUILDER_DISPLAY : r.name,
+                    builder: r._id === BUILDER,
+                    xp: r.xp,
+                    bestWpm: +(+r.best).toFixed(1),
+                    avgWpm: +(+r.avgWpm).toFixed(1),
+                    avgAcc: (+r.avgAcc).toFixed(1),
+                    runs: r.runs,
+                    favMode: (Object.entries(count).sort((a, b) => b[1] - a[1])[0] || ['run'])[0],
+                    last: new Date(r.last).toISOString()
+                };
+            });
+        }
+    };
+} else if (DATABASE_URL && Pool) {
     const pool = new Pool({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 5, idleTimeoutMillis: 30000 });
     pool.on('error', e => console.error('pg pool error:', e.message));
     store = {
@@ -78,6 +132,12 @@ if (DATABASE_URL && Pool) {
         }
     };
 } else {
+    if (DATABASE_URL && !Pool) {
+        // fail loudly instead of silently falling back to a file that Render wipes
+        console.error('DATABASE_URL is set but the "pg" package is not installed. Run "npm install pg", commit package.json, then redeploy.');
+        process.exit(1);
+    }
+    if (process.env.RENDER) console.warn('WARNING: no MONGODB_URI or DATABASE_URL, so scores are kept in a temporary file and will be lost when this service sleeps or restarts.');
     const FILE = path.join(__dirname, 'scores.json');
     const load = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return { runs: [] }; } };
     store = {
@@ -185,6 +245,7 @@ app.get('/api/leaderboard', async (req, res) => {
     try {
         if (limited('lb:' + req.ip, 120, 60000)) return res.status(429).json({ error: 'Slow down' });
         res.set('Cache-Control', 'no-store');
+        res.set('X-Storage', store.kind);
         res.json(await store.board());
     } catch (e) {
         console.error('leaderboard failed:', e.message);
